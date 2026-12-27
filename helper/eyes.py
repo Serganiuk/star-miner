@@ -219,8 +219,17 @@ def crop_words(ocr, img, box, scale):
     return [(t, x / scale + box[0], y / scale + box[1], w / scale, h / scale) for t, x, y, w, h in ocr(part)]
 
 
+def plain(img):
+    from PIL import ImageChops, ImageOps
+    r, g, b = img.convert("RGB").split()
+    return ImageOps.invert(ImageOps.autocontrast(ImageChops.lighter(ImageChops.lighter(r, g), b), cutoff=(35, 1)))
+
+
 def piece(img, ocr, n):
-    """One enlarged quarter of the picture; the quarters take turns, so small labels are read too."""
+    """One enlarged quarter of the picture; the quarters take turns, so small labels are read too.
+    Every second round the picture is turned into dark letters on white, which suits thin glowing text."""
+    if n // 4 % 2:
+        img = plain(img)
     W, H = img.size
     x, y = (0, .45)[n % 2], (0, .45)[n // 2 % 2]
     return crop_words(ocr, img, (int(W * x), int(H * y), int(W * (x + .55)), int(H * (y + .55))), 2)
@@ -245,7 +254,7 @@ def look(img, ocr, names, sigs, seen=None):
         x0, y0 = min(w[1] for w in found), min(w[2] for w in found)
         h = max(w[4] for w in found)
         box = tuple(int(v) for v in (max(0, x0 - 12 * h), max(0, y0 - 8 * h), min(W, x0 + 34 * h), min(H, y0 + 34 * h)))
-        for ws in (crop_words(ocr, img, box, 3), [w for w in words if box[0] <= w[1] <= box[2] and box[1] <= w[2] <= box[3]]):
+        for ws in (crop_words(ocr, img, box, 3), crop_words(ocr, plain(img), box, 3), [w for w in words if box[0] <= w[1] <= box[2] and box[1] <= w[2] <= box[3]]):
             rock = read_panel(ws, names)
             if rock:
                 return rock, None
@@ -296,12 +305,19 @@ def game_picture():
     return ImageGrab.grab(bbox=(p.x, p.y, p.x + r.right, p.y + r.bottom), all_screens=True)
 
 
+last_check = {}  # the picture for the iPad, kept in memory only
+
+
 def save_check(img, ocr, live, folder=None):
     """Only when the person asks: one picture of the game and the text read from it, on the desktop."""
     import json, os
     home = os.path.expanduser("~")
     folder = folder or next((p for p in (os.path.join(home, "OneDrive", "Desktop"), os.path.join(home, "Desktop")) if os.path.isdir(p)), home)
     img.convert("RGB").save(os.path.join(folder, "StarMiner-check.png"))
+    import io
+    b = io.BytesIO()
+    img.convert("RGB").save(b, "JPEG", quality=92)
+    last_check["jpg"] = b.getvalue()
     W, H = img.size
     text = [f"{img.size}", json.dumps({k: v for k, v in live.items() if k not in ("show", "site")}, ensure_ascii=False)]
     for name, words in [("whole", crop_words(ocr, img, (0, 0, W, H), 1.5)), *((f"part {i}", w) for i, w in enumerate(small_print(img, ocr)))]:
@@ -335,7 +351,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 live["eyes"], front = "game not in front", 0
             else:
                 front = front or time.time()
-                if live.get("check") == "wait" and time.time() - front >= 5:
+                if live.get("check") == "now" or (live.get("check") == "wait" and time.time() - front >= 5):
                     try:
                         save_check(img, ocr, live)
                         live["check"] = "done"

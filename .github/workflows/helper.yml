@@ -23,9 +23,10 @@ jobs:
           python -m grpc_tools.protoc -I "$P" --include_imports --descriptor_set_out=helper/telemetry.binpb $(find "$P" -name '*.proto')
           { cat NOTICE.md; echo; for f in cig/LICENSE cig/NOTICE cig/THIRD_PARTY_NOTICES.txt cig/LICENSES/*; do [ -f "$f" ] && { echo "==== $f"; cat "$f"; echo; }; done; } > helper/NOTICES.txt
           head -4 cig/LICENSE; ls cig/LICENSES
+          echo "$GITHUB_RUN_NUMBER" > helper/build.txt
           echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" > helper/site_url.txt
       - run: python -c "from PIL import Image; Image.open('site/icon-512.png').save('app.ico', sizes=[(16,16),(32,32),(48,48),(256,256)])"
-      - run: pyinstaller --icon app.ico --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "site;site" --add-data "LICENSE;." --add-data "helper/NOTICES.txt;." --collect-all winocr --collect-all winrt helper/helper.py
+      - run: pyinstaller --icon app.ico --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "helper/build.txt;." --add-data "site;site" --add-data "LICENSE;." --add-data "helper/NOTICES.txt;." --collect-all winocr --collect-all winrt helper/helper.py
       - name: Check screen reading
         run: ./dist/StarMinerHelper.exe --selftest
       - name: Start the program, check that it answers, and photograph its window
@@ -61,8 +62,24 @@ jobs:
             git commit -qm "Update the picture of the program window" || break
             git push -q origin HEAD:main && break
           done
+      - name: Check that the program can update itself
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          b = open("dist/StarMinerHelper.exe", "rb").read()
+          json.dump({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}, open("dist/version.json", "w"))
+          PY
+          mkdir -p upd && cp dist/StarMinerHelper.exe upd/ && echo old >> upd/StarMinerHelper.exe   # differs from the published file
+          python -m http.server 8901 -d dist --bind 127.0.0.1 & sleep 2
+          STAR_MINER_UPDATE_TEST=http://127.0.0.1:8901/ ./upd/StarMinerHelper.exe --update-now & sleep 45
+          ls -la upd
+          cmp upd/StarMinerHelper.exe dist/StarMinerHelper.exe
+          test ! -e upd/StarMinerHelper.exe.old
+          curl -sf http://127.0.0.1:8787/live | grep -o '"build": [0-9]*'
+          taskkill //F //IM StarMinerHelper.exe || true
       - name: Publish the download
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view helper >/dev/null 2>&1 || gh release create helper --title "Star Miner Helper (Windows)" --notes "Telemetry helper for Star Citizen 5.0+"
           gh release upload helper dist/StarMinerHelper.exe --clobber
+          gh release upload helper dist/version.json --clobber

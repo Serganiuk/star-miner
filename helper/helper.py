@@ -6,11 +6,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
-import eyes
+import eyes, updater
 
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 CFG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "StarMinerHelper.json")
 PORT = 8787
+try:
+    with open(os.path.join(HERE, "build.txt"), encoding="utf-8") as _f:
+        BUILD = int(_f.read())
+except (OSError, ValueError):
+    BUILD = 0
 MINING = "ACTOR_OPERATOR_MODE_MINING"
 # what the person can switch on and off in the window; the browser and the iPad follow at once
 OPTIONS = (
@@ -21,7 +26,7 @@ OPTIONS = (
     ("Розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"))),
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
-live = {"helper": 1, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
+live = {"helper": 1, "build": BUILD, "check": None, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
         "signal": None, "rock": None, "loadout": None, "contacts": [], "fits": {}, "eyes": "starting",
         "show": {k: True for k in KEYS}, "lang": None}
 
@@ -213,6 +218,15 @@ class Web(BaseHTTPRequestHandler):
                     continue
             time.sleep(600)
 
+    def do_POST(self):
+        """The snapshot button on the iPad. Only pages served from here may press it."""
+        same = urlsplit(self.headers.get("Origin") or "").netloc == self.headers.get("Host")
+        self.close_connection = True
+        if not self.allowed_host() or not self.may_enter() or not same or urlsplit(self.path).path != "/check":
+            return self.reply(403)
+        live["check"] = "now"
+        self.reply(200, b"{}")
+
     def do_GET(self):
         if not self.allowed_host():
             return self.reply(403)
@@ -226,6 +240,9 @@ class Web(BaseHTTPRequestHandler):
             return self.reply(200, json.dumps({**live, "now": time.time()}, ensure_ascii=False).encode())
         if path == "/data/db.json":
             return self.reply(200, self.database())
+        if path == "/check.jpg":
+            pic = eyes.last_check.get("jpg")
+            return self.reply(200, pic, "image/jpeg") if pic else self.reply(404)
         root = os.path.realpath(os.path.join(HERE, "site"))
         full = os.path.realpath(os.path.join(root, path.lstrip("/") or "index.html"))
         if not full.startswith(root + os.sep) or not os.path.isfile(full):
@@ -300,6 +317,15 @@ def window(cfg, address):
     text("Star Miner", 18, FG, head).pack(side="left")
     tk.Button(left, text="Відкрити в браузері", bg=ORE, fg="#1c1503", activebackground=ORE, relief="flat", font=("Segoe UI", 13, "bold"), padx=16, pady=9,
               command=lambda: webbrowser.open(f"http://localhost:{PORT}/")).pack(fill="x", pady=(8, 12))
+    upd = tk.Button(left, bg=SEL, fg=DIM, activebackground=SEL, activeforeground=FG, relief="flat", font=("Segoe UI", 10), pady=5)
+    upd.pack(fill="x", pady=(0, 10))
+
+    def press():
+        if updater.state["busy"]:
+            return
+        job = (lambda: updater.run(Web.site_url, lambda: os._exit(0))) if updater.state["new"] else (lambda: updater.check(Web.site_url, BUILD))
+        threading.Thread(target=job, daemon=True).start()
+    upd.config(command=press)
     lights = [text("") for _ in range(3)]
     for l in lights:
         l.pack(anchor="w")
@@ -351,8 +377,13 @@ def window(cfg, address):
     text("© 2026 Serganiuk. Усі права захищено.\nНеофіційна програма фанатів Star Citizen.", 9, DIM, foot).pack(anchor="w")
 
     def tick():
+        u = updater.state
+        said = {"latest": f"Версія {BUILD}, найновіша", "offline": f"Версія {BUILD}. Перевірити оновлення", "restart": "Перезапускаю…",
+                "again": "Не докачалося. Натисни ще раз", "failed": "Не вийшло замінити файл. Скачай з GitHub"}.get(u["text"], f"Завантажую {u['text']}" if u["busy"] else f"Версія {BUILD}")
+        go = bool(u["new"]) and not u["busy"] and u["text"] not in ("again", "failed")
+        upd.config(text=f"Оновити до версії {u['new']}" if go else said, bg=GOOD if go else SEL, fg="#0c1f12" if go else DIM)
         c = live.get("check")
-        check.config(text="Повернись у гру…" if c == "wait" else "Готово: файли на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
+        check.config(text="Повернись у гру…" if c in ("wait", "now") else "Готово: файли на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
         eye, on, pad = live["eyes"], live["show"], time.time() - Web.seen < 6
         state = ((live["connected"], "З'єднання з грою вимкнено" if not on["telemetry"] else "Не та passphrase: скопіюй її з гри ще раз" if live.get("bad_pass") else "Гра підключена" if live["connected"] else "Чекаю на гру"),
                  (eye == "ok" and on["eyes"], "Читання екрана вимкнено" if not on["eyes"] else "Бачу екран гри" if eye == "ok" else "Не можу читати екран: " + eye[7:80] if eye.startswith("error") else "Екран читаю, коли гра попереду"),
@@ -412,6 +443,12 @@ def main():
     Web.key = cfg["key"]
     with open(os.path.join(HERE, "site_url.txt"), encoding="utf-8") as f:
         Web.site_url = live["site"] = f.read().strip()
+    if "--updated" in sys.argv:  # the old copy is just leaving
+        for _ in range(40):
+            if not already_running():
+                break
+            time.sleep(0.5)
+        threading.Thread(target=updater.tidy, daemon=True).start()
     if already_running():  # a second start only opens the page
         import webbrowser
         webbrowser.open(f"http://localhost:{PORT}/")
@@ -420,8 +457,10 @@ def main():
         srv = Server(("0.0.0.0", PORT), Web)
     except OSError:
         return trouble(f"Порт {PORT} зайнятий іншою програмою. Закрий її або перезавантаж комп'ютер і спробуй ще раз.")
-    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ()), (Web.refresh, ())):
+    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ()), (Web.refresh, ()), (updater.watch, (Web.site_url, BUILD))):
         threading.Thread(target=target, args=args, daemon=True).start()
+    if "--update-now" in sys.argv:  # used by the build check
+        updater.run(Web.site_url, lambda: os._exit(0))
     window(cfg, f"http://{lan_ip()}:{PORT}/?k={cfg['key']}")
 
 

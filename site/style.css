@@ -48,3 +48,4 @@ html{overflow-x:clip}body{overflow-x:clip}.facts b{overflow-wrap:anywhere}
 .btn.link{display:inline-block;color:var(--ore);text-decoration:none}
 .dial{fill:#0b1113;stroke:#2f3b3f}.gauge path.tick{stroke:#5d6d71;stroke-width:1;stroke-linecap:butt}.gauge path.tick.big{stroke:#b9c7c8;stroke-width:1.6}.gauge path{stroke-width:6}.gauge b{top:44%}.stage .hero{width:min(360px,80vw)}.ahead .hero{width:230px}
 #awake{color:var(--dim)}#awake[aria-pressed=true]{color:var(--ore);border-color:var(--ore)}@media(max-width:420px){.bar{gap:6px;padding:8px 12px}.icon{padding:0 8px}}
+.snap img{display:block;width:100%;height:auto;border-radius:8px;-webkit-touch-callout:default}

@@ -151,3 +151,22 @@ try: eyes.watch(Q,lambda:D2,grab,ocr)
 except Stop: pass
 assert sorted(c["k"] for c in Q["contacts"])==["lindinium","torite"] and all(15000<c["m"]<16000 for c in Q["contacts"]),Q
 print("ore names on screen OK")
+
+import updater,hashlib,http.server,functools
+u=t+"/upd";os.makedirs(u);nb=os.urandom(600000);open(u+"/StarMinerHelper.exe","wb").write(nb)
+open(u+"/version.json","w").write(json.dumps(dict(build=9,sha256=hashlib.sha256(nb).hexdigest(),size=len(nb))))
+hs=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(type("Q",(http.server.SimpleHTTPRequestHandler,),{"log_message":lambda *a:None}),directory=u));threading.Thread(target=hs.serve_forever,daemon=True).start()
+assert updater.base("https://Serganiuk.github.io/star-miner/")=="https://github.com/Serganiuk/star-miner/releases/download/helper/"
+os.environ["STAR_MINER_UPDATE_TEST"]="https://evil.example/";assert "evil" not in updater.base("https://a.github.io/b/")
+os.environ["STAR_MINER_UPDATE_TEST"]=f"http://127.0.0.1:{hs.server_port}/";updater.check("x",9);assert updater.state["new"]==0;updater.check("x",8);assert updater.state["new"]==9
+ex=t+"/prog.exe";open(ex,"wb").write(b"old");updater.fetch("x",ex+".new");updater.swap(ex,ex+".new");assert open(ex,"rb").read()==nb and open(ex+".old","rb").read()==b"old"
+open(u+"/StarMinerHelper.exe","ab").write(b"!")
+try: updater.fetch("x",ex+".new");assert 0
+except ValueError: assert not os.path.exists(ex+".new")
+def snap(o):
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(f"http://127.0.0.1:{port}/check",data=b"",headers={"Origin":o}),timeout=5) as r: return r.status
+    except urllib.error.HTTPError as e: return e.code
+assert snap("https://evil.example")==403 and snap(f"http://127.0.0.1:{port}")==200 and helper.live["check"]=="now"
+assert req("127.0.0.1","/check.jpg")[0]==200
+print("update and iPad snapshot OK")
