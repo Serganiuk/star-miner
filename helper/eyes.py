@@ -266,7 +266,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 time.sleep(0.8)
                 continue
             ocr = ocr or windows_ocr()
-            if time.time() - db_at > 600 or not db.get("mining"):
+            if time.time() - db_at > 300 or not db.get("mining"):
                 db, db_at = get_db(), time.time()
             img = grab()
             if img is None:

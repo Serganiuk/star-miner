@@ -127,7 +127,7 @@
   const placeId = (n, t) => /planet|moon/i.test(t || '') ? 'p-' + slug(n) : 'a-' + hash(n) % 8;
   const place = (n, t) => have.has(placeId(n, t)) ? `img/${placeId(n, t)}.webp` : memo('p' + n + t, () => drawPlace(n, t));
   // ---- moving pictures: canvas[data-rock] and canvas[data-scope]
-  const calm = matchMedia('(prefers-reduced-motion: reduce)'); let last = 0, bits = [], level = 0, avg = 16, since = 0;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'); let last = 0, bits = [], level = 1, avg = 16, since = 0;
   const PACE = /^(localhost|127\.)/.test(location.hostname) ? 30 : 14; // on the PC that runs the game: half the pace, more left for the game
   function size(cv2) { const s = cv2.clientWidth, d = Math.min([1.75, 1.25, 1, .7][level], devicePixelRatio || 1), px = Math.round(s * d); if (cv2.width !== px || cv2.height !== px) cv2.width = cv2.height = px; return [s, d, px]; }
   function drawRock(el, t, dt) {
@@ -160,10 +160,10 @@
     const gl2 = c.createLinearGradient(m - R, m - R, m + R * .2, m + R * .4); gl2.addColorStop(0, 'rgba(255,255,255,.2)'); gl2.addColorStop(.42, 'rgba(255,255,255,.035)'); gl2.addColorStop(.43, 'rgba(255,255,255,0)'); c.fillStyle = gl2; c.fillRect(0, 0, s, s); c.restore();
   }
   function frame(now) {
-    requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const gap = now - last; if (gap < PACE) return; last = now; const dt = Math.min(.08, gap / 1000); let n = 0;
+    requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const gap = now - last; if (gap < (level > 1 ? 30 : PACE)) return; last = now; const dt = Math.min(.08, gap / 1000); let n = 0;
     for (const el of document.querySelectorAll('canvas[data-rock],canvas[data-scope]')) { if (calm.matches && el.dataset.done) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; el.dataset.done = 1; n++; el.dataset.rock ? drawRock(el, now / 1000, dt) : drawScope(el, now / 1000); }
     // a slow device gets a smaller picture until it moves evenly
-    if (n && gap < 400) { avg += (gap - avg) * .06; if (++since > 45) { if (avg > PACE + 16 && level < 3) { level++; since = 0; avg = PACE; } } }
+    if (n && gap < 400) { avg += (gap - avg) * .06; if (++since > 45) { if (avg > (level > 1 ? 30 : PACE) + 14 && level < 3) { level++; since = 0; avg = PACE; } } }
   }
   requestAnimationFrame(frame);
   function gauge(label, text, part, tone) {

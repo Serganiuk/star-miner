@@ -132,3 +132,12 @@ eyes.save_check(shot(P),ocr,{"mode":"MINING","show":{}},t);x=open(t+"/StarMiner-
 import socket as sk
 helper.PORT=port;assert helper.already_running();s0=sk.socket();s0.bind(("127.0.0.1",0));helper.PORT=s0.getsockname()[1];assert not helper.already_running()
 print("home use OK")
+
+import http.client
+hc=http.client.HTTPConnection("127.0.0.1",port,timeout=5);t0=time_=__import__("time").time()
+for i in range(30): hc.request("GET","/live");assert hc.getresponse().read()
+hc.request("GET","/data/db.json",headers={"Accept-Encoding":"gzip"});z=hc.getresponse();b=z.read();assert z.getheader("Content-Encoding")=="gzip"
+hc.request("GET","/img/r-gold.webp");z=hc.getresponse();z.read();assert "max-age" in z.getheader("Cache-Control")
+assert req("127.0.0.1","/live")[2].find(b'"now"')>0 and __import__("time").time()-t0<3
+if not ip.startswith("127."): helper.live["show"]["lan"]=True;assert req(ip,"/icon-192.png")[0]==200 and req(ip,"/index.html")[0]==403
+print("iPad speed OK")

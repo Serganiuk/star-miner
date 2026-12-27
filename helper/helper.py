@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Star Miner Helper: reads Star Citizen's official local telemetry (5.0+) and the scanner on the screen,
 and hands them to the web app. Read-only: it never sends actions to the game."""
-import hmac, ipaddress, json, mimetypes, os, secrets, socket, sys, threading, time, urllib.request
+import gzip, hmac, ipaddress, json, mimetypes, os, secrets, socket, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
@@ -136,6 +136,8 @@ def remember(cfg, fit):
 
 class Web(BaseHTTPRequestHandler):
 
+    protocol_version = "HTTP/1.1"  # one connection stays open: quicker answers over Wi-Fi
+    timeout = 60
     site_url, cache, key, seen = "", (0, b""), "", 0
 
     def log_message(self, *a):
@@ -160,7 +162,14 @@ class Web(BaseHTTPRequestHandler):
         given = (parse_qs(urlsplit(self.path).query).get("k") or [c.value if c else ""])[0]
         return hmac.compare_digest(given.encode(), self.key.encode())
 
-    def reply(self, code, body=b"", ctype="application/json"):
+    def setup(self):
+        super().setup()
+        self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def reply(self, code, body=b"", ctype="application/json", keep="no-store"):
+        packed = len(body) > 2000 and not ctype.startswith("image/") and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if packed:
+            body = gzip.compress(body, 5)
         self.send_response(code)
         origin = self.headers.get("Origin")
         u = urlsplit(self.site_url)
@@ -169,7 +178,9 @@ class Web(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Vary", "Origin")
         self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", keep)
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
         if code == 200 and "k=" in urlsplit(self.path).query:
             self.send_header("Set-Cookie", f"star_miner={self.key}; Max-Age=31536000; HttpOnly; SameSite=Lax; Path=/")
         self.send_header("Content-Length", str(len(body)))
@@ -181,7 +192,15 @@ class Web(BaseHTTPRequestHandler):
 
     @classmethod
     def database(cls):
-        if time.time() - Web.cache[0] > 600:
+        """Never waits for the internet: the newest copy at hand, at once."""
+        if not Web.cache[1]:
+            with open(os.path.join(HERE, "site", "data", "db.json"), "rb") as f:
+                return f.read()
+        return Web.cache[1]
+
+    @classmethod
+    def refresh(cls):
+        while True:
             u = urlsplit(cls.site_url)  # the site first, then the same file straight from the repository
             for url in (cls.site_url + "data/db.json", f"https://raw.githubusercontent.com/{u.netloc.split('.')[0]}{u.path.rstrip('/')}/main/site/data/db.json"):
                 try:
@@ -192,22 +211,19 @@ class Web(BaseHTTPRequestHandler):
                         break
                 except Exception:
                     continue
-            else:
-                if not Web.cache[1]:
-                    with open(os.path.join(HERE, "site", "data", "db.json"), "rb") as f:
-                        return f.read()
-        return Web.cache[1]
+            time.sleep(600)
 
     def do_GET(self):
         if not self.allowed_host():
             return self.reply(403)
-        if not self.may_enter():
+        icon = urlsplit(self.path).path in ("/icon-192.png", "/icon-512.png", "/icon.svg")  # iOS asks for these without the key
+        if not icon and not self.may_enter():
             return self.reply(403, "Відскануй QR-код у вікні Star Miner на ПК.".encode(), "text/plain; charset=utf-8")
         path = urlsplit(self.path).path
         if path == "/live":
             if not ipaddress.ip_address(self.client_address[0]).is_loopback:
                 Web.seen = time.time()
-            return self.reply(200, json.dumps(live, ensure_ascii=False).encode())
+            return self.reply(200, json.dumps({**live, "now": time.time()}, ensure_ascii=False).encode())
         if path == "/data/db.json":
             return self.reply(200, self.database())
         root = os.path.realpath(os.path.join(HERE, "site"))
@@ -218,7 +234,7 @@ class Web(BaseHTTPRequestHandler):
             body = f.read()
             if path == "/manifest.webmanifest":  # the Home Screen icon keeps the key
                 body = json.dumps({**json.loads(body), "start_url": f"./?k={self.key}"}).encode()
-            self.reply(200, body, mimetypes.guess_type(full)[0] or "application/octet-stream")
+            self.reply(200, body, mimetypes.guess_type(full)[0] or "application/octet-stream", "private, max-age=86400" if path.startswith(("/img/", "/icon")) else "no-store")
 
 
 def lan_ip():
@@ -404,7 +420,7 @@ def main():
         srv = Server(("0.0.0.0", PORT), Web)
     except OSError:
         return trouble(f"Порт {PORT} зайнятий іншою програмою. Закрий її або перезавантаж комп'ютер і спробуй ще раз.")
-    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ())):
+    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ()), (Web.refresh, ())):
         threading.Thread(target=target, args=args, daemon=True).start()
     window(cfg, f"http://{lan_ip()}:{PORT}/?k={cfg['key']}")
 
