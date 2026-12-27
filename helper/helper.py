@@ -250,12 +250,22 @@ def set_lang(cfg, value):
     save(cfg)
 
 
+def support_url():
+    """The donation page. No button is shown until site/support.json has an https address."""
+    try:
+        with open(os.path.join(HERE, "site", "support.json"), encoding="utf-8") as f:
+            u = json.load(f).get("url") or ""
+        return u if u.startswith("https://") else ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def window(cfg, address):
     """The control panel: connection on the left, everything that can be switched on the right."""
     import tkinter as tk, webbrowser
     import qrcode
     BG, FG, DIM, ORE, GOOD, BAD, SEL = "#12191b", "#e8eeec", "#9db0b1", "#f2b441", "#6fd08c", "#ff8a73", "#0d1315"
-    root = tk.Tk(); root.title("Star Miner"); root.configure(bg=BG, padx=24, pady=18); root.resizable(False, False)
+    root = tk.Tk(); root.title("Star Miner"); root.configure(bg=BG, padx=24, pady=18); root.resizable(False, False); root.geometry("+40+8")
     left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=BG)
     left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(32, 0))
     text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=BG, fg=fg, font=("Segoe UI", size), justify="left", wraplength=330)
@@ -308,6 +318,12 @@ def window(cfg, address):
     for code, label in (("uk", "Українська"), ("en", "English")):
         tk.Radiobutton(row, text=label, value=code, variable=lang, command=lambda: set_lang(cfg, lang.get()), bg=BG, fg=FG, selectcolor=SEL,
                        activebackground=BG, activeforeground=FG, font=("Segoe UI", 11), highlightthickness=0, bd=0).pack(side="left", padx=(0, 12))
+
+    foot = tk.Frame(halves[1], bg=BG); foot.pack(anchor="w", pady=(26, 0))
+    if support_url():
+        tk.Button(foot, text="♥  Підтримати автора", bg=SEL, fg=ORE, activebackground=SEL, activeforeground=ORE, relief="flat", font=("Segoe UI", 11), padx=12, pady=6,
+                  command=lambda: webbrowser.open(support_url())).pack(anchor="w", pady=(0, 10))
+    text("© 2026 Serganiuk. Усі права захищено.\nНеофіційна програма фанатів Star Citizen.", 9, DIM, foot).pack(anchor="w")
 
     def tick():
         eye, on, pad = live["eyes"], live["show"], time.time() - Web.seen < 6

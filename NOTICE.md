@@ -1,0 +1,12 @@
+# Third-party notices
+
+Star Miner is an unofficial fan project. It is not affiliated with, endorsed or
+sponsored by the Cloud Imperium group of companies. Star Citizen, Roberts Space
+Industries, Cloud Imperium and ship, item and place names belong to their owners.
+
+- Prices, terminals and refinery yields: UEX (https://uexcorp.space), sent in by players.
+- Ores, places, rocks and equipment: Star Citizen Wiki API (https://api.star-citizen.wiki).
+- Telemetry protocol files: https://github.com/cig-oss/sc-stardeck-plugin, under the
+  licenses in that repository. Their texts are included in the Windows program.
+- The Windows program also contains Python, Tcl/Tk, gRPC, Protocol Buffers, Pillow,
+  winocr, PyWinRT and qrcode, each under its own open source license.

@@ -106,6 +106,8 @@ if not ip.startswith("127."):
     assert req(ip,"/live",{"Cookie":"star_miner=secret"})[0]==200 and b"k=secret" in req(ip,"/manifest.webmanifest",{"Cookie":"star_miner=secret"})[2]
     print("iPad link OK",)
 assert req("127.0.0.1","/../telemetry.binpb")[0]==404
+assert helper.support_url()=="";open(t+"/site/support.json","w").write('{"url":"javascript:x"}');assert helper.support_url()==""
+open(t+"/site/support.json","w").write('{"url":"https://example.org/x"}');assert helper.support_url()=="https://example.org/x"
 helper.CFG=t+"/fit.json";c={};helper.live["vehicle"]="MISC Prospector"
 helper.remember(c,{"laser":"Helix I","mods":["Surge"]});helper.remember(c,{"mods":["Focus III"]})
 assert json.load(open(helper.CFG))["fits"]=={"MISC Prospector":{"laser":"Helix I","mods":["Focus III"]}}

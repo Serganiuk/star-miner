@@ -31,9 +31,17 @@ jobs:
         run: |
           git config user.name "star-miner-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add -f site/data/db.json
-          git commit -m "Update database" || exit 0
-          git pull --rebase && git push
+          cp site/data/db.json /tmp/db.json
+          for try in 1 2 3 4 5; do   # always put the fresh database on top of the newest code
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp /tmp/db.json site/data/db.json
+            git add -f site/data/db.json
+            git diff --cached --quiet && exit 0
+            git commit -qm "Update database"
+            git push -q origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
       - id: pages  # skipped quietly until Pages is switched on in Settings
         uses: actions/configure-pages@v5
         continue-on-error: true

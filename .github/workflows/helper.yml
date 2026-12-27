@@ -21,9 +21,11 @@ jobs:
           git clone --depth 1 https://github.com/cig-oss/sc-stardeck-plugin.git cig
           P=cig/crates/sc-telemetry-proto/proto
           python -m grpc_tools.protoc -I "$P" --include_imports --descriptor_set_out=helper/telemetry.binpb $(find "$P" -name '*.proto')
+          { cat NOTICE.md; echo; for f in cig/LICENSE cig/NOTICE cig/THIRD_PARTY_NOTICES.txt cig/LICENSES/*; do [ -f "$f" ] && { echo "==== $f"; cat "$f"; echo; }; done; } > helper/NOTICES.txt
+          head -4 cig/LICENSE; ls cig/LICENSES
           echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" > helper/site_url.txt
       - run: python -c "from PIL import Image; Image.open('site/icon-512.png').save('app.ico', sizes=[(16,16),(32,32),(48,48),(256,256)])"
-      - run: pyinstaller --icon app.ico --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "site;site" --collect-all winocr --collect-all winrt helper/helper.py
+      - run: pyinstaller --icon app.ico --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "site;site" --add-data "LICENSE;." --add-data "helper/NOTICES.txt;." --collect-all winocr --collect-all winrt helper/helper.py
       - name: Check screen reading
         run: ./dist/StarMinerHelper.exe --selftest
       - name: Start the program, check that it answers, and photograph its window
@@ -50,8 +52,13 @@ jobs:
           PY
           taskkill //F //IM StarMinerHelper.exe || true
           git config user.name "star-miner-bot"; git config user.email "actions@users.noreply.github.com"
-          git add docs/window.png
-          git commit -m "Update the picture of the program window" && git pull --rebase && git push || true
+          cp docs/window.png /tmp/window.png
+          for try in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            mkdir -p docs && cp /tmp/window.png docs/window.png && git add docs/window.png
+            git commit -qm "Update the picture of the program window" || break
+            git push -q origin HEAD:main && break
+          done
       - name: Publish the download
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

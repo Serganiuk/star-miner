@@ -45,3 +45,4 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:48
 @media(prefers-reduced-motion:no-preference){.sweep{animation:spin 3.2s linear infinite}.blip{animation:blip 3.2s ease-out infinite}.stars::before{animation:drift 90s linear infinite}.arrive .g1{animation:arc 1s ease-out both}.arrive .mix{animation:grow .9s ease-out both}.rich{animation:rich 1.1s ease-in-out 3}}
 @keyframes blip{0%{opacity:1;transform:scale(1.5)}60%,100%{opacity:.15;transform:scale(1)}}@keyframes drift{to{transform:translate(-37px,29px)}}@keyframes arc{from{stroke-dashoffset:100}}@keyframes grow{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}@keyframes rich{50%{box-shadow:0 0 0 3px var(--ore),0 0 40px #f2b44188}}
 html{overflow-x:clip}body{overflow-x:clip}.facts b{overflow-wrap:anywhere}
+.btn.link{display:inline-block;color:var(--ore);text-decoration:none}
