@@ -59,7 +59,7 @@ def shot(items,size=(1920,1080)):
     return im
 far=shot([(900,400,"11,655",22),(60,1000,"10,110",22),(1700,60,"SCM 210",20)])
 P=[(1300,300,"SCAN RESULTS",24)]+[(1300,340+i*36,a,22) for i,a in enumerate(["AGRICIUM (ORE)","MASS","RESISTANCE","INSTABILITY"])]+[(1560,376+i*36,a,22) for i,a in enumerate(["9,120","42%","350.25"])]+[(1300,500,"COMPOSITION",22),(1560,500,"24.50 SCU",22)]+[(1300,540+i*36,a,22) for i,a in enumerate(["38.20%  AGRICIUM (ORE)","5.10%  ALUMINUM (ORE)","56.70%  INERT MATERIALS"])]
-L={"location":["Stanton","Unknown rock"]};frames=[None,far,far,far,shot(P),shot(P)]
+L={"location":["Stanton","Unknown rock"]};frames=[None,far,far,far]+[shot(P)]*7
 it=iter(frames);db=json.load(open(out))
 import types
 class Stop(BaseException): pass
@@ -81,6 +81,7 @@ assert kept==[{"src":"screen","mods":["Focus III","Surge"],"laser":"Helix I"}],(
 W=lambda *a:[(t,x,y,len(t)*12,20) for x,y,t in a]
 assert eyes.read_panel(W((0,0,"MASS"),(200,0,"9,120"),(0,40,"RESISTANCE"),(200,40,"0%"),(0,80,"INSTABILITY"),(200,80,"0.00")),{}) is None  # scan still running
 assert eyes.read_panel(W((0,0,"MASS"),(0,40,"RESISTANCE"),(200,40,"30%")),{}) is None  # unsure: say nothing
+assert eyes.read_panel(W((0,0,"MASS"),(200,0,"9,120"),(0,40,"RESISTANCE"),(0,80,"INSTABILITY"),(200,80,"219.74")),{})["res"] is None
 assert eyes.read_signature(W((0,0,"12,001")),[("a",4000,8)]) is None
 GN={k:[x["n"] for x in d["gear"][k]] for k in("lasers","modules")}
 assert eyes.read_loadout(W((0,0,"HELIX I"),(0,40,"SURGE"),(0,80,"FOCUS III"),(0,120,"SPEED 210")),GN)=={"lasers":["Helix I"],"modules":["Focus III","Surge"]}

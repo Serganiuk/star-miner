@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
-import eyes, ledger, updater
+import eyes, ledger, send, updater
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME = 1  # raise when the program needs other libraries than the ones in the python folder
@@ -28,7 +28,7 @@ OPTIONS = (
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 live = {"helper": 1, "build": BUILD, "check": None, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
-        "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "mined": 0, "volatile": None, "hold": None, "fits": {}, "eyes": "starting",
+        "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "mined": 0, "volatile": None, "hold": None, "front": "", "sending": False, "why": "", "fits": {}, "eyes": "starting",
         "show": {k: True for k in KEYS}, "lang": None}
 
 
@@ -127,6 +127,26 @@ def telemetry(cfg):
 
 
 book = ledger.Ledger(os.path.join(os.path.dirname(CFG), "StarMinerHistory.json"))
+
+
+def owner():
+    return urlsplit(Web.site_url).netloc.split(".")[0]
+
+
+def send_snapshot(cfg, picture, text):
+    if not cfg.get("shots"):
+        return
+
+    def job():
+        live["check"] = "sending"
+        try:
+            send.snapshot(send.unlock(cfg["shots"]), owner(), picture, text)
+            live["check"] = "sent"
+            eyes.last_check.clear()  # it is in GitHub now: gone from here
+            threading.Timer(8, lambda: live["check"] == "sent" and live.update(check=None)).start()
+        except Exception as e:
+            live["check"], live["why"] = "notsent", str(e)[:120]
+    threading.Thread(target=job, daemon=True).start()
 
 
 fuse = ledger.Fuse()
@@ -449,6 +469,34 @@ def window(cfg, address):
             short.config(text="Готово: ярлик на робочому столі")
         except Exception:
             short.config(text="Не вийшло створити ярлик")
+    def link_github():
+        top = tk.Toplevel(root); top.title("Знімки в GitHub"); top.configure(bg=BG, padx=22, pady=18); top.transient(root)
+        text("Один раз, потім кнопка «Знімок» надсилатиме сама.", 12, FG, top).pack(anchor="w", pady=(0, 10))
+        for label, url in (("1. Створи приватний репозиторій", f"https://github.com/new?name={send.REPO}&visibility=private"),
+                           ("2. Створи ключ лише для нього", "https://github.com/settings/personal-access-tokens/new?name=Star+Miner&contents=write")):
+            tk.Button(top, text=label, image=pics["quiet"], compound="center", bg=BG, fg=FG, activebackground=BG, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 11), command=lambda u=url: webbrowser.open(u)).pack(anchor="w", pady=3)
+        text(f"Repository access: Only select repositories, {send.REPO}.\nPermissions: Contents, Read and write.\n3. Встав ключ сюди. Нікому його не показуй.", 10, DIM, top).pack(anchor="w", pady=(8, 4))
+        key = tk.Entry(top, show="•", width=40, font=("Segoe UI", 11)); key.pack(anchor="w")
+        said = text("", 10, DIM, top)
+
+        def keep(*_):
+            k = key.get().strip()
+            if not k:
+                return
+            why = send.check(k, owner())
+            if why:
+                return said.config(text=why, fg=BAD)
+            cfg["shots"] = send.lock(k); save(cfg); live["sending"] = True; key.delete(0, "end")
+            said.config(text="Готово. Знімки йтимуть у твій приватний репозиторій.", fg=GOOD)
+        tk.Button(top, text="Зберегти", image=pics["small"], compound="center", bg=BG, fg=FG, activebackground=BG, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 11), command=keep).pack(anchor="w", pady=8)
+        said.pack(anchor="w")
+
+        def forget():
+            cfg.pop("shots", None); save(cfg); live["sending"] = False; said.config(text="Ключ видалено з цього комп'ютера.", fg=DIM)
+        if cfg.get("shots"):
+            tk.Button(top, text="Вимкнути надсилання", bg=BG, fg=DIM, activebackground=BG, activeforeground=FG, relief="flat", bd=0, cursor="hand2", font=("Segoe UI", 10), command=forget).pack(anchor="w", pady=(6, 0))
+    gh = tk.Button(foot, text="Знімки в GitHub", image=pics["small"], compound="center", bg=CARD, fg=FG, activebackground=CARD, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 10), command=link_github)
+    gh.pack(anchor="w", pady=(0, 8), before=check)
     short = tk.Button(foot, text="Ярлик на робочий стіл", image=pics["small"], compound="center", bg=CARD, fg=FG, activebackground=CARD, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 10), command=add_shortcut)
     short.pack(anchor="w", pady=(0, 8), before=check)
 
@@ -459,7 +507,7 @@ def window(cfg, address):
         go = bool(u["new"]) and not u["busy"] and u["text"] not in ("again", "failed", "full")
         upd.config(text=f"Оновити до версії {u['new']}" if go else said, image=pics["new" if go else "quiet"], fg="#0c1f12" if go else DIM)
         c = live.get("check")
-        check.config(text="Повернись у гру…" if c in ("wait", "now") else "Готово: папка на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
+        check.config(text="Повернись у гру…" if c in ("wait", "now") else "Надсилаю…" if c == "sending" else "Надіслано в GitHub" if c == "sent" else "Не надіслано" if c == "notsent" else "Готово: папка на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
         eye, on, pad = live["eyes"], live["show"], time.time() - Web.seen < 6
         state = ((live["connected"], "З'єднання з грою вимкнено" if not on["telemetry"] else "Не та passphrase: скопіюй її з гри ще раз" if live.get("bad_pass") else "Гра підключена" if live["connected"] else "Чекаю на гру"),
                  (eye == "ok" and on["eyes"], "Читання екрана вимкнено" if not on["eyes"] else "Бачу екран гри" if eye == "ok" else "Не можу читати екран: " + eye[7:80] if eye.startswith("error") else "Екран читаю, коли гра попереду"),
@@ -542,6 +590,7 @@ def main():
     live["show"] = {k: bool(saved.get(k, True)) for k in KEYS}
     live["lang"] = cfg.get("lang") if cfg.get("lang") in ("uk", "en") else None
     live["fits"] = cfg.get("fits") if isinstance(cfg.get("fits"), dict) else {}
+    live["sending"] = bool(cfg.get("shots"))
     if os.name == "nt":
         try:
             import shortcut
@@ -564,7 +613,7 @@ def main():
         srv = Server(("0.0.0.0", PORT), Web)
     except OSError:
         return trouble(f"Порт {PORT} зайнятий іншою програмою. Закрий її або перезавантаж комп'ютер і спробуй ще раз.")
-    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f), mined=count_mined, clock=see_clock), ()), (keep_time, ()), (srv.serve_forever, ()), (Web.refresh, ()), (updater.watch, (Web.site_url, BUILD))):
+    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f), mined=count_mined, clock=see_clock, send=lambda p, t: send_snapshot(cfg, p, t)), ()), (keep_time, ()), (srv.serve_forever, ()), (Web.refresh, ()), (updater.watch, (Web.site_url, BUILD))):
         threading.Thread(target=target, args=args, daemon=True).start()
     if "--update-now" in sys.argv:  # used by the build check
         updater.run(Web.site_url, HERE, RUNTIME, lambda: os._exit(0))

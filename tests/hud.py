@@ -33,6 +33,22 @@ def scene(scanned, tag=None, label=None):
     if tag: q.rounded_rectangle((1665, 546, 1727, 563), 4, fill=(70, 105, 160)); T(1693, 547, tag, 13)
     if label: T(1640, 800, label[0], 15, (250, 235, 245)); T(1700, 820, label[1], 14, (250, 235, 245))
     return im.filter(ImageFilter.GaussianBlur(.45))
+if "--words" in sys.argv:
+    ocr = eyes.windows_ocr(); im = scene(True); N = {o["k"]: o["name"] for o in db["mining"]["ores"]}
+    for n in range(3):
+        for name, box, z in (("RIGHT", eyes.RIGHT, 3), ("TOP", (.26, .44, .5, .72), 4), ("TOP3", (.26, .44, .5, .72), 3)):
+            t = time.time(); w = eyes.zone(im, ocr, box, z, n)
+            print(name, z, n, f"{time.time() - t:.2f}s", [" ".join(x[0] for x in r) for r in eyes.rows(w)]); print("   ->", eyes.read_panel(w, N))
+    from PIL import Image
+    for n in range(3):
+        w = eyes.zone(im, ocr, eyes.RIGHT, 3, n); print("share", eyes.lost_share(im, ocr, w))
+    raw = []
+    def spy(i): o = ocr(i); raw.append((i.size, [x[0] for x in o])); return o
+    print("share again", eyes.lost_share(im, spy, w), raw)
+    for f in ("piece", "aim"):
+        t = time.time(); getattr(eyes, f)(im, ocr, 0); print(f, f"{time.time() - t:.2f}s")
+    t = time.time(); eyes.small_print(im, ocr); print("small_print", f"{time.time() - t:.2f}s"); t = time.time(); eyes.zone(im, ocr, eyes.TAG, 4, 0); print("tag", f"{time.time() - t:.2f}s")
+    sys.exit()
 class Stop(BaseException): pass
 def run(im, n):
     L, cargo = {"mining": True, "location": ["Nyx System"]}, []; it = iter([im] * n)

@@ -210,13 +210,16 @@ def read_panel(words, ores):
                     nums = [n for n in (number(x[0]) for x in rs[ri + 1] if abs(x[1] - w[1]) < 6 * w[4]) if n is not None]
                 if nums:
                     got[key] = nums[0]; used.add(ri)
-    if "mass" not in got or "res" not in got:
+    if "mass" not in got or not ({"res", "inst"} & set(got)):
         return None
     names = {k: re.sub(r"[^a-z]", "", v.lower()) for k, v in ores.items()}
     scu, lines = None, []
     top = [(max((difflib.SequenceMatcher(None, bare(w[0]), n).ratio() for w in row if len(bare(w[0])) >= 3), default=0), k) for row in rs[:max(min(used), 1)] for k, n in names.items()]
     title = max(top, default=(0, None)); title = title[1] if title[0] >= .8 else None
-    hard = next((w for r in rs for x in r for w in LEVELS if like(x[0], w, .84)), None)
+    ins = next((x for r in rs for x in r if like(x[0], LABELS["inst"])), None)
+    level = lambda t: max((difflib.SequenceMatcher(None, re.sub(r"[^a-z]", "", t.lower().replace("ß", "o").replace("0", "o")), w).ratio(), w) for w in LEVELS)
+    under = [level(x[0]) for r in rs for x in r if ins and .7 * ins[4] < x[2] - ins[2] < 4.5 * ins[4] and x[1] >= ins[1] - ins[4] and len(x[0]) >= 4 and not like(x[0], "composition", .6)]  # the bar right under INSTABILITY
+    hard = max(under, default=(0, None)); hard = hard[1] if hard[0] >= .55 else None
     for ri, row in enumerate(rs):
         text = " ".join(w[0] for w in row)
         if scu is None and re.search(r"(?i)\bscu\b", text):
@@ -232,6 +235,8 @@ def read_panel(words, ores):
             continue
         cand = [(difflib.SequenceMatcher(None, bare(w[0]), n).ratio(), k) for w in row if len(bare(w[0])) >= 3 for k, n in names.items()]
         r, k = max(cand, default=(0, None))
+        if title and k != title and r < .85 and max((q for q, n in cand if n == title), default=0) >= .55:
+            r, k = 1, title  # the heading names it, a few letters are smeared
         near = [number(w[0]) for w in row if re.fullmatch(r"\d{2,4}", w[0])]
         if r < 0.8 and title and not any(like(w[0], "inert", .7) or like(w[0], "materials", .7) for w in row) and max((difflib.SequenceMatcher(None, bare(w[0]), names[title]).ratio() for w in row if len(bare(w[0])) >= 4), default=0) >= .42 and r < .62:
             r, k = 1, title  # smeared letters, but it looks like the ore in the heading
@@ -240,11 +245,11 @@ def read_panel(words, ores):
             lines.append({"k": k, "pct": pct, "q": int(near[-1]) if near and near[-1] <= 1000 else None})
         elif any(like(w[0], "inert") or like(w[0], "materials") for w in row):
             lines.append({"k": "inert", "pct": pct, "q": None})
-    if not (1 <= got["mass"] <= 5e6 and 0 <= got["res"] <= 100) or sum(parts.values()) > 101.5:
+    if not (1 <= got["mass"] <= 5e6 and 0 <= got.get("res", 0) <= 100) or sum(parts.values()) > 101.5:
         return None
-    if got["res"] == 0 and got.get("inst", 0) == 0 and not parts:
+    if got.get("res", 0) == 0 and got.get("inst", 0) == 0 and not parts:
         return None  # the game shows zeros while the scan is still running
-    return {"mass": got["mass"], "res": got["res"], "inst": got.get("inst"), "scu": scu, "hard": hard, "title": title, "lines": lines,
+    return {"mass": got["mass"], "res": got.get("res"), "inst": got.get("inst"), "scu": scu, "hard": hard, "title": title, "lines": lines,
             "parts": [{"k": k, "pct": p} for k, p in sorted(parts.items(), key=lambda x: -x[1])]}
 
 
@@ -432,6 +437,30 @@ def zone(img, ocr, box, scale, n):
     return [(t, x + x0, y + y0, w, h) for t, x, y, w, h in crop_words(ocr, part, (0, 0, *part.size), scale)]
 
 
+def lost_share(img, ocr, words):
+    """Windows skips a short lonely '50%'. The spot right of RESISTANCE is cut out and shown to it several times in a row."""
+    from PIL import Image
+    lab = next((w for w in words if like(w[0], LABELS["res"])), None)
+    end = next((w for r_ in rows(words) for w in r_ if lab and number(w[0]) is not None and 0 < abs(w[2] - lab[2]) < 3 * lab[4] and w[1] > lab[1] + lab[3]), None)
+    if not lab or not end:
+        return None
+    h = lab[4]; tilt = 0
+    x0, x1 = max(lab[1] + lab[3] + h, end[1] + end[3] - 5 * h), end[1] + end[3] + .5 * h
+    raw = img.convert("RGB").crop(tuple(int(v) for v in (x0, lab[2] - .8 * h, x1, lab[2] + 1.7 * h)))
+    got = []
+    for k, way in ((6, None), (6, plain), (8, None), (5, plain)):  # stops at the first clear answer
+        part = way(raw) if way else raw
+        part = part.resize((int(part.width * k), int(part.height * k)), Image.LANCZOS)
+        strip = Image.new("RGB", (part.width * 3 + 20, part.height + 20), part.getpixel((1, 1)))
+        for i in range(3):
+            strip.paste(part, (10 + i * part.width, 10))
+        got += [number(w[0]) for w in ocr(strip) if w[0].rstrip().endswith("%")]
+        got = [g for g in got if g is not None and 0 <= g <= 100]
+        if len(got) >= 2:
+            break
+    return max(got, key=got.count) if got else None
+
+
 RIGHT = (.24, .42, .58, .92)  # SCAN RESULTS, COMPOSITION and CARGO
 LOW = (.2, .72, .56, .92)     # CARGO alone, enlarged more
 TAG = (-.2, .3, .2, .5)       # the signature under the compass
@@ -519,6 +548,11 @@ def look(img, ocr, names, sigs, seen=None):
     return None, read_signature(centre, sigs)
 
 
+def percent(t):
+    """Windows reads the % sign as 0/0: '500/0' is 50%."""
+    return re.sub(r"(?<=[\d.,])[0oO]/[0oO]$", "%", t)
+
+
 def windows_ocr():
     import winocr
     from PIL import Image
@@ -535,9 +569,33 @@ def windows_ocr():
 
     def run(img):
         r = winocr.recognize_pil_sync(img.convert("RGBA"), lang)
-        return [(w["text"], w["bounding_rect"]["x"], w["bounding_rect"]["y"], w["bounding_rect"]["width"], w["bounding_rect"]["height"])
+        return [(percent(w["text"]), w["bounding_rect"]["x"], w["bounding_rect"]["y"], w["bounding_rect"]["width"], w["bounding_rect"]["height"])
                 for l in r["lines"] for w in l["words"]]
     return run
+
+
+def program(hwnd):
+    """The file name of the program that owns a window."""
+    import ctypes, os
+    from ctypes import wintypes
+    k, pid = ctypes.windll.kernel32, wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    k.OpenProcess.restype = wintypes.HANDLE
+    h = k.OpenProcess(0x1000, False, pid.value)
+    if not h:
+        return ""
+    buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+    ok = k.QueryFullProcessImageNameW(wintypes.HANDLE(h), 0, buf, ctypes.byref(n))
+    k.CloseHandle(wintypes.HANDLE(h))
+    return os.path.basename(buf.value).lower() if ok else ""
+
+
+def in_front():
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    u.GetForegroundWindow.restype = wintypes.HWND
+    return program(wintypes.HWND(u.GetForegroundWindow()))
 
 
 def game_picture():
@@ -550,7 +608,7 @@ def game_picture():
     hwnd = wintypes.HWND(u.GetForegroundWindow())
     title = ctypes.create_unicode_buffer(256)
     u.GetWindowTextW(hwnd, title, 256)
-    if title.value.strip() != "Star Citizen":
+    if title.value.strip() != "Star Citizen" and program(hwnd) != "starcitizen.exe":
         return None
     r, p = wintypes.RECT(), wintypes.POINT(0, 0)
     u.GetClientRect(hwnd, ctypes.byref(r)); u.ClientToScreen(hwnd, ctypes.byref(p))
@@ -562,7 +620,7 @@ def game_picture():
 last_check = {}  # the picture for the iPad, kept in memory only
 
 
-def save_check(img, ocr, live, folder=None):
+def save_check(img, ocr, live, folder=None, send=None):
     """Only when the person asks: one picture of the game and the text read from it, on the desktop."""
     import json, os
     home = os.path.expanduser("~")
@@ -580,16 +638,18 @@ def save_check(img, ocr, live, folder=None):
         text += [f"== {name}"] + [" | ".join(w[0] for w in row) + f"   @{int(row[0][1])},{int(row[0][2])}" for row in rows(words)]
     with open(os.path.join(folder, "StarMiner-check.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(text))
+    if send:
+        send(last_check["jpg"], "\n".join(text))
 
 
-def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: None, mined=lambda cargo: None, clock=lambda texts: None):
+def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: None, mined=lambda cargo: None, clock=lambda texts: None, send=None):
     if grab is None:
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
     hold = Hold()
     rock, fit, db, db_at = Vote(), Steady(), {}, 0
-    deep = front = turn = 0
+    deep = front = turn = panel_at = 0
     labels, marks = Tally(span=40), Tally(span=12)
     while True:
         try:
@@ -606,24 +666,33 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
             img = grab()
             if img is None:
                 live["eyes"], front = "game not in front", 0
+                try:
+                    live["front"] = in_front()[:40]
+                except Exception:
+                    live["front"] = ""
                 live["read"] = None
             else:
                 front = front or time.time()
                 if live.get("check") == "now" or (live.get("check") == "wait" and time.time() - front >= 5):
                     try:
-                        save_check(img, ocr, live)
                         live["check"] = "done"
+                        save_check(img, ocr, live, send=send)
                     except Exception:
                         live["check"] = "fail"
                 names, sigs = known(db, live.get("location") or [])
                 seen = []
-                side = zone(img, ocr, RIGHT, 3, turn % 3)  # two looks of three with dark letters on white
+                panel_on = time.time() - panel_at < 6 or turn % 2 == 0  # without a scan panel the names and distances go first
+                side = zone(img, ocr, RIGHT, 3, turn % 3) if panel_on else []  # two looks of three with dark letters on white
                 tag = zone(img, ocr, TAG, 4, turn // 2)
                 r, s = read_panel(side, names), read_signature(tag, sigs)
+                if r:
+                    panel_at = time.time()
+                if r and r["res"] is None:
+                    r["res"] = lost_share(img, ocr, side)
                 if not r and turn % 3 == 0:  # other screens and layouts: search the whole picture now and then
                     r, s2 = look(img, ocr, names, sigs, seen)
                     s = s or s2
-                low = zone(img, ocr, LOW, 4.5, turn % 3) if turn % 2 else side
+                low = side if turn % 4 or not live.get("mining") else zone(img, ocr, LOW, 4.5, turn // 4 % 3)
                 full = hold.put(cargo_lines(low, names), time.time())
                 if full:
                     live["hold"] = {**full, "at": int(time.time())}
@@ -634,15 +703,15 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 if live.get("mining") or r:  # these names only mean something on the mining screen
                     gear = {k: [x["n"] for x in (db.get("gear") or {}).get(k) or []] for k in ("lasers", "modules")}
                     got = read_loadout(seen, gear)
-                    if time.time() >= deep:  # every 5 seconds, at once when mining mode starts
-                        deep = time.time() + 5
+                    if time.time() >= deep:  # often until the gear is known, then now and then
+                        deep = time.time() + (20 if fit.shown else 5)
                         small = small_print(img, ocr)
                         tries = [x for x in [got, *(read_loadout(w, gear) for w in small)] if x]
                         slots = {x["n"]: x.get("slots") or 0 for x in (db.get("gear") or {}).get("lasers") or []}
                         most = max((slots.get(l, 0) for x in tries for l in x["lasers"]), default=0) or 3  # more modules than the laser holds: misread
                         got = max([x for x in tries if len(x["modules"]) <= most], key=lambda x: (len(x["modules"]), len(x["lasers"])), default=None)
                         if got:
-                            deep = min(deep, time.time() + (0 if got != fit.last else 5))
+                            deep = min(deep, time.time() + (0 if got != fit.last else 20 if fit.shown else 5))
                     if got and (fit.last is None or len(got["modules"]) >= len(fit.last["modules"]) or got == fit.last):
                         new = fit.put(got)
                         if new:
@@ -656,13 +725,14 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 else:
                     fit, deep = Steady(), 0
                 live["eyes"] = "ok"
+                turn += 1
                 now = time.time()
                 new = rock.put(r, now)
                 if new:
                     was = live.get("rock") or {}
                     live["rock"] = {**new, "at": was["at"] if was.get("mass") == new["mass"] and now - was.get("seen", 0) < 60 else int(now), "seen": int(now)}
                 if not r:
-                    extra, mid = piece(img, ocr, turn), aim(img, ocr, turn); turn += 1
+                    extra, mid = [] if s or turn % 3 else piece(img, ocr, turn // 3), aim(img, ocr, turn)
                     seen += mid  # so that the iPad shows what was read there
                     s = s or read_signature(mid, sigs) or read_signature(extra, sigs)
                     if s:
@@ -674,7 +744,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                         if k not in found or found[k] is None:
                             found[k] = m
                     for k, m in found.items():
-                        labels.add(k, m, now)
+                        labels.add(k, m if m is not None else labels.info.get(k), now)
                 clock([w[0] for w in seen])
                 live["read"] = {"n": len(seen), "some": [w[0][:18] for w in reversed(seen) if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4][:10], "size": f"{img.size[0]}x{img.size[1]}"}
                 live["contacts"] = [{"k": k, "m": m} for k, m, _ in sorted(labels.now(now), key=lambda x: (x[1] is None, x[1] or 0))][:6]
@@ -685,4 +755,4 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
             live["eyes"] = f"error: {type(e).__name__}: {e}"[:160]
         if once:
             return
-        time.sleep(0.6)
+        time.sleep(0.25)
