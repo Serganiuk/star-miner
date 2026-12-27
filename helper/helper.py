@@ -28,7 +28,7 @@ OPTIONS = (
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 live = {"helper": 1, "build": BUILD, "check": None, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
-        "signal": None, "rock": None, "loadout": None, "contacts": [], "fits": {}, "eyes": "starting",
+        "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "fits": {}, "eyes": "starting",
         "show": {k: True for k in KEYS}, "lang": None}
 
 

@@ -349,6 +349,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
             img = grab()
             if img is None:
                 live["eyes"], front = "game not in front", 0
+                live["read"] = None
             else:
                 front = front or time.time()
                 if live.get("check") == "now" or (live.get("check") == "wait" and time.time() - front >= 5):
@@ -386,6 +387,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 if new:
                     live["rock"] = {**new, "at": int(time.time())}
                 now = time.time()
+                live["read"] = {"n": len(seen), "some": [w[0][:18] for w in seen if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4][:10], "size": f"{img.size[0]}x{img.size[1]}"}
                 if not r:
                     extra = piece(img, ocr, turn); turn += 1
                     s = s or read_signature(extra, sigs)
