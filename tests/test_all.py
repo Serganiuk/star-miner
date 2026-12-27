@@ -184,9 +184,15 @@ assert (z["mass"],z["hard"],z["title"],z["scu"])==(16782,"impossible","lindinium
 ICE=S2((0,0,"RAW"),(40,0,"ICE"),(0,20,"MASS:"),(210,20,"2248"),(0,40,"RESISTANCE:"),(230,40,"O%"),(0,60,"INSTABILITY:"),(220,60,"O.OO"),(90,80,"EASY"),(0,140,"11.51%"),(70,140,"RAW"),(100,140,"ICE"),(0,160,"38.50%"),(70,160,"RAW"),(100,160,"ICE"),(0,180,"49.97%"),(70,180,"INERT"))
 z=eyes.read_panel(ICE,RT);assert (z["mass"],z["res"],z["inst"],z["hard"],z["title"])==(2248,0,0,"easy","ice") and z["parts"]==[{"k":"ice","pct":50.01}],z
 hh=eyes.Hold();c={"total":25.54,"cap":48.0,"lines":[{"k":k,"scu":v,"q":None} for k,v in (("bexalite",13.56),("inert",6.86),("bexalite",1.29),("bexalite",1.54),("iron",.93),("gold",.88),("gold",.48))]}
-hh.put(c,1);z=eyes.add_up(hh.put(c,2));assert z["total"]==25.54 and z["ores"]["bexalite"]==16.39,z
+hh.put(c,1);hh.put(c,2);z=eyes.add_up(hh.put(c,3));assert z["total"]==25.54 and z["ores"]["bexalite"]==16.39,z
 assert {k["k"] for k in d["mining"]["ores"]} and "stileron" not in eyes.here_ores(D2,["Nyx System"]) and [k for k,_,_ in eyes.known(D2,["Nyx System"])[1]].count("stileron")==0
 assert eyes.read_signature([("9 6,800",0,0,50,12)],eyes.known(D2,["Nyx System"])[1])["ores"]==[{"k":"lindinium","count":2}]
+assert eyes.shares_of(["-30%","52%"])==(52,-30) and eyes.shares_of(["58%"])==(58,None) and eyes.shares_of(["30%","41%"])==(41,-30)
+hh=eyes.Hold();c={"total":25.54,"cap":48.0,"lines":[{"k":"bexalite","scu":13.56,"q":302,"f":"RAW"},{"k":"bexalite","scu":1.29,"q":597,"f":"RAW"},{"k":"inert","scu":6.86,"q":None,"f":None}]}
+for i in range(3): z=hh.put(c,i)
+assert [(l["k"],l["q"]) for l in z["lines"]]==[("bexalite",302),("bexalite",597),("inert",None)],z
+z=hh.put({"total":25.54,"cap":48.0,"lines":[]},90);assert len(hh.view(90)["lines"])==3  # nothing disappears while the total stays
+assert eyes.cargo_lines(S2((0,0,"CARGO"),(150,0,"48.00"),(200,0,"SCU")),RT) is None
 print("ore names on screen OK")
 
 import updater,hashlib,http.server,functools
