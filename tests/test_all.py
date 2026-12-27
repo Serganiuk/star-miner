@@ -43,6 +43,9 @@ _,Resp=helper.load_stream();m=Resp()
 assert helper.read_frame(m)=={"mode":None,"mining":False,"location":[],"vehicle":None,"gear":[]}
 m.actor.state.operator_mode=7;m.actor.state.location.hierarchy.add(display_name="Stanton");m.actor.state.location.hierarchy.add(display_name="Daymar");m.vehicle.vehicle.name="MISC Prospector";m.weapons.guns.add(name="Helix I Mining Laser")
 r=helper.read_frame(Resp.FromString(m.SerializeToString()));assert r["mining"] and r["location"][-1]=="Daymar" and r["vehicle"]=="MISC Prospector" and r["gear"]==["Helix I Mining Laser"],r
+pl=helper.Place(t+"/place.json");fr=lambda loc,go=None:{"location":loc,"vehicle":"x",**({"going":go} if go else {})}
+assert pl.now(fr(["Nyx System"]))["place"] is None and pl.now(fr(["Nyx System"],(3,"Keeger Belt")))["place"] is None and pl.now(fr([],(4,"Keeger Belt")))["place"]=="Keeger Belt"
+assert pl.now(fr(["Nyx System"]))["place"]=="Keeger Belt" and helper.Place(t+"/place.json").now(fr(["Nyx System"]))["place"]=="Keeger Belt" and pl.now(fr(["Nyx System","Levski"]))["place"] is None
 print("updater + helper OK")
 
 # scanner on the screen: pictures drawn here (not the real game font), read with Tesseract instead of the Windows reader
@@ -119,8 +122,8 @@ tk=MagicMock();tk.Tk.return_value.winfo_fpixels.return_value=96.0;tk.TclError=Ru
 qr=MagicMock();qr.QRCode.return_value.get_matrix.return_value=[[True,False]]*2
 sys.modules.update(tkinter=tk,qrcode=qr);helper.CFG=t+"/cfg.json";cfg={}
 helper.window(cfg,"http://x");tk.Entry.return_value.bind.call_args[0][1]();assert cfg["pass"]=="abc" and json.load(open(helper.CFG))["pass"]=="abc"
-live0=helper.live;assert set(live0["show"])==set(helper.KEYS) and all(live0["show"].values())
-boxes=[c.kwargs["command"] for c in tk.Checkbutton.call_args_list];assert len(boxes)==len(helper.KEYS)==20
+live0=helper.live;assert set(live0["show"])==set(helper.KEYS) and all(live0["show"][k]!=(k in helper.OFF) for k in helper.KEYS);live0["show"].update(eyes=True,scan=True)
+boxes=[c.kwargs["command"] for c in tk.Checkbutton.call_args_list];assert len(boxes)==len(helper.KEYS)==21
 tk.BooleanVar.return_value.get.return_value=False
 live0["rock"]={"mass":1};boxes[helper.KEYS.index("eyes")]();boxes[helper.KEYS.index("lan")]();boxes[helper.KEYS.index("sell")]()
 assert live0["rock"] is None and json.load(open(helper.CFG))["show"]["sell"] is False

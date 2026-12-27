@@ -66,10 +66,39 @@ def run(im, n, L=None):
     def grab():
         try: return next(it)
         except StopIteration: raise Stop
+    gap, on = [0], [True]
+    def tick():
+        last = time.perf_counter()
+        while on[0]:
+            time.sleep(.01); now_ = time.perf_counter(); gap[0] = max(gap[0], now_ - last); last = now_
+    import threading; threading.Thread(target=tick, daemon=True).start()
     t = time.time()
     try: eyes.watch(L, lambda: db, grab, None, remember=lambda f: None, mined=cargo.append)
     except Stop: pass
-    print(f"  {(time.time() - t) / n:.2f} s a look, eyes: {L.get('eyes')} {L.get('slip', '')}"); return L, cargo
+    print(f"  {(time.time() - t) / n:.2f} s a look, eyes: {L.get('eyes')} {L.get('slip', '')} longest stop {gap[0]:.2f} s"); on[0] = False; return L, cargo
+if "--profile" in sys.argv:
+    base = eyes.windows_ocr()
+    for title, im in (("ROCK", scene(True, rock=TWO, stars=300)), ("SIG", scene(False, "6,800")), ("LABEL", scene(False, None, ("LINDINIUM (ORE) + 1", "3.9km")))):
+        names = ["zone", "pills", "read_plate", "close_look", "cargo_look", "aim", "piece", "small_print", "look", "lost_share", "lone_share", "read_cells", "crop_words"]
+        spent, old = {}, {n: getattr(eyes, n) for n in names}
+        def wrap(n, f):
+            def g(*a, **k):
+                t = time.perf_counter()
+                try: return f(*a, **k)
+                finally: c = spent.setdefault(n, [0, 0]); c[0] += 1; c[1] += time.perf_counter() - t
+            return g
+        for n in names: setattr(eyes, n, wrap(n, old[n]))
+        eyes.windows_ocr = lambda: wrap("ocr", base)
+        run(im, 10)
+        print("PROFILE", title, {k: (v[0], round(v[1] / 10, 3)) for k, v in sorted(spent.items(), key=lambda x: -x[1][1])})
+        for n in names: setattr(eyes, n, old[n])
+    from PIL import Image
+    for size in ((400, 200), (800, 400), (1600, 800), (2500, 1200)):
+        i = im.resize(size); t = time.perf_counter(); [base(i) for _ in range(4)]; print("PROFILE ocr", size, round((time.perf_counter() - t) / 4, 3))
+    import concurrent.futures as cf
+    i = im.resize((1600, 800))
+    with cf.ThreadPoolExecutor(3) as e: t = time.perf_counter(); list(e.map(base, [i] * 3)); print("PROFILE 3 at once", round(time.perf_counter() - t, 3), os.cpu_count())
+    sys.exit()
 bad = []
 def want(name, ok, got):
     print("OK  " if ok else "MISS", name, "" if ok else got)

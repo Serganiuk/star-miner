@@ -1,6 +1,6 @@
 """Reads the scanner off the screen: signature first, then the SCAN RESULTS panel.
 Looks only at the Star Citizen window while it is in front. Pictures stay in memory and are never saved or sent."""
-import difflib, re, sys, time
+import difflib, re, sys, time, functools
 
 FIX = str.maketrans("OoQDSsBIl|iZz", "0000558111122")
 LEVELS = ("easy", "medium", "hard", "challenging", "extreme", "impossible")  # the game's own verdict
@@ -193,6 +193,12 @@ def bare(t):
 
 
 def add_to(vals, target, dear=None):
+    """See fit_sum; the same question is asked every look, so the answers are kept."""
+    return list(fit_sum(tuple(vals), target, dear))
+
+
+@functools.lru_cache(maxsize=300)
+def fit_sum(vals, target, dear=None):
     """The game's dotted zero looks like 8 or 6. The lines must add up to the target, so the fewest such digits
     are changed to make that true; when it cannot be done, the values stay as they were read."""
     def forms(v):
@@ -226,7 +232,7 @@ def add_to(vals, target, dear=None):
             for x, k in forms(v).items():
                 if a + x <= goal + 3 and (a + x not in new or new[a + x][0] > c + k):
                     new[a + x] = (c + k, way + (x,))
-        best = dict(sorted(new.items(), key=lambda z: z[1][0])[:4000])
+        best = dict(sorted(new.items(), key=lambda z: z[1][0])[:500])
     fit = min(((c, abs(a - goal), way) for a, (c, way) in best.items() if abs(a - goal) <= 2), default=None)
     return [x / 100 for x in fit[2]] if fit and fit[0] <= (dear or len(vals) * 1.6) else vals
 
@@ -665,6 +671,7 @@ def lost_share(img, ocr, words):
 
 
 RIGHT = (.22, .38, .6, .92)  # SCAN RESULTS, COMPOSITION and CARGO
+LEFT = (-.52, .4, -.16, .95)  # modules and laser
 LOW = (.2, .72, .56, .92)     # CARGO alone, enlarged more
 TAG = (-.2, .3, .2, .5)       # the signature under the compass
 
@@ -985,6 +992,20 @@ def cargo_look(img, ocr, words, ores, n):
     return {"total": total[0], "cap": total[1], "lines": [l for l in lines if l["scu"] is not None], "rows": lines}
 
 
+def panel_place(words, img):
+    """Where SCAN RESULTS stands, with room for its movement, so that the next look reads only this part."""
+    own = own_panels(words)
+    lab = [(i, w) for i, k in enumerate(("mass", "res", "inst")) for w in own if like(w[0], LABELS[k], .74)]
+    if len(lab) < 2 or lab[0][0] == lab[-1][0]:
+        return None
+    (i, a), (j, b) = lab[0], lab[-1]
+    p = (b[2] + b[4] / 2 - a[2] - a[4] / 2) / (j - i)
+    if not .8 * a[4] < p < 4 * a[4]:
+        return None
+    top, left = a[2] + (1 - i) * p, min(w[1] for _, w in lab)
+    return (int(max(0, left - 2 * p)), int(max(0, top - 4 * p)), int(min(img.width, left + 11 * p)), int(min(img.height, top + 12 * p)))
+
+
 def alike(a, b):
     """Two readings of one mass? The dotted zero is taken for 9, 8 or 6; one more digit may be wrong."""
     a, b = str(int(a)), str(int(b))
@@ -1011,7 +1032,8 @@ class Vote:
         if not r:
             return None
         same = [x[1] for x in self.looks if alike(x[1]["mass"], r["mass"])]
-        if len(same) < 2:  # another rock or a misreading: the next look decides, the old rock is not shown as fresh
+        full = all(r.get(k) is not None for k in ("res", "inst", "scu")) and abs(sum(l["pct"] for l in r["lines"]) - 100) < 1.5
+        if len(same) < 2 and not full:  # another rock or a misreading: the next look decides, the old rock is not shown as fresh
             return None
         mass = true_mass([x["mass"] for x in same])
         most = lambda vals: max(vals, key=vals.count) if vals else None
@@ -1026,7 +1048,7 @@ class Vote:
             for l in one["lines"]:
                 count[l["pct"]] = count.get(l["pct"], 0) + 1
                 lines.setdefault((l["pct"], count[l["pct"]]), []).append(l)
-        good = sorted(((len(v), pct, v) for (pct, _), v in lines.items() if len(v) >= 2), key=lambda x: -x[0])
+        good = sorted(((len(v), pct, v) for (pct, _), v in lines.items() if len(v) >= min(2, len(same))), key=lambda x: -x[0])
         out["lines"], total = [], 0
         for n, pct, v in good:
             if total + pct <= 101.5:
@@ -1188,9 +1210,15 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
     hold = Hold(live.get("hold"))
     rock, fit, db, db_at = Vote(), Steady(), {}, 0
     deep = front = turn = panel_at = 0
-    plate, doubt, share_of = Plate(), {}, {}
+    plate, doubt, share_of, place, cargo_at = Plate(), {}, {}, None, 0
     labels, marks = Tally(span=40), Tally(span=12)
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), -1)  # the game goes first
+    except Exception:
+        pass
     while True:
+        began = time.time()
         try:
             if not (live.get("show") or {}).get("eyes", True):
                 live["eyes"] = "off"
@@ -1211,6 +1239,34 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                     live["front"] = ""
                 live["read"] = None
             else:
+                if not (live.get("show") or {}).get("scan", True):  # the rock is picked by hand: only the hold and the gear are read, rarely
+                    rock, live["contacts"], live["signal"], live["rock"] = Vote(), [], None, None
+                    if live.get("check") in ("now", "wait"):
+                        live["check"] = "done"; save_check(img, ocr, live, send=send)
+                    if live.get("mining") or not live.get("connected"):
+                        names, _ = known(db, live.get("location") or [])
+                        low = zone(img, ocr, LOW, 4, turn % 3)
+                        full = hold.put(cargo_look(img, ocr, low, names, turn) or cargo_lines(low, names), time.time())
+                        if full:
+                            live["hold"] = {**full, "at": int(time.time())}
+                            sure = add_up(full)
+                            if sure:
+                                mined(sure)
+                        gear = {k: [x["n"] for x in (db.get("gear") or {}).get(k) or []] for k in ("lasers", "modules")}
+                        left = zone(img, ocr, LEFT, 3, turn % 3) if not fit.shown or turn % 15 == 0 else []
+                        got = read_loadout(left, gear) if left else None
+                        if got and (fit.last is None or len(got["modules"]) >= len(fit.last["modules"]) or got == fit.last):
+                            new = fit.put(got)
+                            if new:
+                                live["loadout"] = {**new, "at": int(time.time())}
+                                remember({"src": "screen", **({"mods": new["modules"]} if new["modules"] else {}), **({"laser": new["lasers"][0]} if len(new["lasers"]) == 1 else {})})
+                        clock([w[0] for w in low + left])
+                        turn += 1
+                    live["eyes"] = "ok"
+                    if once:
+                        return
+                    time.sleep(1.2 if not hold.done() or not fit.shown else 3)
+                    continue
                 front = front or time.time()
                 if live.get("check") == "now" or (live.get("check") == "wait" and time.time() - front >= 5):
                     try:
@@ -1220,9 +1276,27 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                         live["check"] = "fail"
                 names, sigs = known(db, live.get("location") or [])
                 seen = []
+                reads = []
+                for box in pills(img):
+                    reads += number_like(read_plate(img, ocr, box, turn))
+                s = plate.put(reads, db, live.get("location") or [], time.time())
+                if s:
+                    marks.add(s["sig"], s, time.time()); marks.add(s["sig"], s, time.time())
+                    was, now = live.get("signal") or {}, time.time()
+                    live["signal"] = {**s, "at": was["at"] if was.get("sig") == s["sig"] and now - was.get("seen", 0) < 30 else int(now), "seen": int(now)}  # at once, before the slower reading
                 panel_on = True  # without a scan panel the names and distances go first
-                side = zone(img, ocr, RIGHT, 3, turn % 3) if panel_on else []  # two looks of three with dark letters on white
-                r, s = read_panel(side, names), None
+                side = []
+                if place:
+                    side = crop_words(ocr, plain(img.crop(place)) if turn % 3 else img.crop(place), (0, 0, place[2] - place[0], place[3] - place[1]), 3)
+                    side = [(w[0], w[1] + place[0], w[2] + place[1], w[3], w[4]) for w in side]
+                    if sum(any(like(w[0], v, .74) for v in LABELS.values()) for w in side) < 2:
+                        side = []
+                whole_ = not side
+                if whole_:
+                    side = zone(img, ocr, RIGHT, 3, turn % 3)
+                place = panel_place(side, img)
+                side = side if panel_on else []  # two looks of three with dark letters on white
+                r = read_panel(side, names)
                 try:
                     fine, effect = (close_look(img, ocr, side, turn) if side else None) or (None, None)
                     r2 = read_panel(fine, names) if fine else None
@@ -1246,25 +1320,20 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                         r2["mod"] = own_[0]
                 if r or r2:
                     panel_at = time.time()
-                reads = []
-                for box in pills(img):
-                    reads += number_like(read_plate(img, ocr, box, turn))
-                s = plate.put(reads, db, live.get("location") or [], time.time())
-                if s:
-                    marks.add(s["sig"], s, time.time()); marks.add(s["sig"], s, time.time())
                 sure_sig = bool(s)
                 if not r and not r2 and turn % 8 == 3:  # other screens and layouts: search the whole picture now and then
                     r, s2 = look(img, ocr, names, sigs, seen)
                     s = s or s2
-                low = side if side and not (live.get("mining") and turn % 6 == 5) else zone(img, ocr, LOW, 4.5, turn // 6 % 3)
                 full = None
-                if turn % 5 == 0 or not hold.done():
+                if whole_ or time.time() - cargo_at > (12 if hold.done() else 1.5):
+                    cargo_at = time.time()
+                    low = side if whole_ else zone(img, ocr, LOW, 3 if turn % 2 else 4, turn % 3)
                     try:
                         full = hold.put(cargo_look(img, ocr, low, names, turn), time.time())
                     except Exception as e:
                         live["slip"] = f"cargo {type(e).__name__}: {e}"[:120]
-                if full is None:
-                    full = hold.put(cargo_lines(low, names), time.time())
+                    if full is None:
+                        full = hold.put(cargo_lines(low, names), time.time())
                 if full:
                     live["hold"] = {**full, "at": int(time.time())}
                     sure = add_up(full)
@@ -1313,7 +1382,9 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 if new:
                     was = live.get("rock") or {}
                     live["rock"] = {**new, "at": was["at"] if was.get("mass") == new["mass"] and now - was.get("seen", 0) < 60 else int(now), "seen": int(now)}
-                if not r:
+                if not r and place:
+                    pass  # the panel is on the screen, only a value was missed: nothing else to look for
+                elif not r:
                     extra, mid = [] if s or turn % 3 else piece(img, ocr, turn // 3), aim(img, ocr, turn)
                     seen += mid  # so that the iPad shows what was read there
                     s = s or read_signature(mid, sigs) or read_signature(extra, sigs)
@@ -1344,6 +1415,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                             doubt.pop(k, None)
                         labels.add(k, m, now)
                 clock([w[0] for w in seen])
+                live["took"] = round(time.time() - began, 2)
                 live["read"] = {"n": len(seen), "some": [w[0][:18] for w in reversed(seen) if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4][:10], "size": f"{img.size[0]}x{img.size[1]}"}
                 fresh_ = labels.now(now)
                 newest = max((x[2] for x in fresh_), default=0)
@@ -1358,4 +1430,4 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
             live["eyes"] = f"error: {type(e).__name__}: {e}"[:160]
         if once:
             return
-        time.sleep(0.1)
+        time.sleep(max(.05, min(.4, .2 * (time.time() - began))) if live.get("mining") or not live.get("connected") else .8)  # the game needs the processor too

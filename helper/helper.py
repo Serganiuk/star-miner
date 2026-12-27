@@ -20,16 +20,17 @@ except (OSError, ValueError):
 MINING = "ACTOR_OPERATOR_MODE_MINING"
 # what the person can switch on and off in the window; the browser and the iPad follow at once
 OPTIONS = (
-    ("Робота програми", (("telemetry", "З'єднання з грою (телеметрія)"), ("eyes", "Читати сканер з екрана"), ("lan", "Доступ для iPad і телефона"),
+    ("Робота програми", (("telemetry", "З'єднання з грою (телеметрія)"), ("eyes", "Читати трюм і лазер з екрана"), ("scan", "Читати камінь з екрана (пробне)"), ("lan", "Доступ для iPad і телефона"),
                           ("auto", "Самому відкривати камінь, коли його знайдено"))),
     ("Екран гри", (("where", "Де я і мій корабель"), ("signal", "Руда за сигнатурою"), ("near", "Камені цієї локації"), ("numbers", "Маса, resistance, instability, SCU"),
                     ("inside", "Склад каменю"), ("price", "Ціни та вартість каменю"), ("sell", "Де продати"), ("crack", "Чи зламаю камінь"), ("advice", "Найкращий лазер і модулі"), ("fx", "Картинки й анімація"))),
     ("Розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"), ("refinery", "Refinery: де переробити"), ("history", "Історія: скільки намайнив"))),
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
+OFF = {"scan", "eyes"}  # switched off until asked for
 live = {"helper": 1, "build": BUILD, "check": None, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
         "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "mined": 0, "volatile": None, "hold": None, "front": "", "sending": False, "why": "", "fits": {}, "eyes": "starting",
-        "show": {k: True for k in KEYS}, "lang": None}
+        "place": None, "show": {k: k not in OFF for k in KEYS}, "lang": None}
 
 
 def has(msg, name):
@@ -75,10 +76,42 @@ def read_frame(m):
     vs = child(veh, "VehicleState") if veh is not None else None
     if vs is not None:
         out["vehicle"] = vs.name or None
+        q = child(vs, "VehicleQuantumTravel")
+        if q is not None and has(q, "destination") and q.state in (3, 4) and q.destination.display_name:  # aligning, travelling
+            out["going"] = (q.state, q.destination.display_name)
     guns = child(m, "WeaponsFrame")
     if guns is not None:
         out["gear"] = texts(guns)[:40]
     return out
+
+
+class Place:
+    """In open space the game names only the star system. Where the ship jumped last is the place then."""
+    def __init__(self, path):
+        self.path, self.name, self.system = path, None, None
+        try:
+            with open(path, encoding="utf-8") as f:
+                self.name, self.system = json.load(f)
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def now(self, frame):
+        going, where = frame.pop("going", None), frame["location"]
+        old = (self.name, self.system)
+        if going and going[0] == 4:
+            self.name, self.system = going[1], None
+        elif where:
+            if self.name and self.system is None:
+                self.system = where[0]  # arrived
+            if len(where) > 1 or self.system != where[0]:
+                self.name = self.system = None
+        if old != (self.name, self.system) and (self.system or not self.name):
+            try:
+                with open(self.path, "w", encoding="utf-8") as f:
+                    json.dump([self.name, self.system], f)
+            except OSError:
+                pass
+        return {**frame, "place": self.name}
 
 
 def load_stream():
@@ -96,6 +129,7 @@ def load_stream():
 def telemetry(cfg):
     import grpc
     Req, Resp = load_stream()
+    place = Place(os.path.join(os.path.dirname(CFG), "StarMinerPlace.json"))
     while True:
         if not cfg.get("pass") or not live["show"]["telemetry"]:
             live.update(connected=False, mining=False, location=[], vehicle=None, gear=[], note="NO_PASS" if not cfg.get("pass") else "OFF")
@@ -104,12 +138,16 @@ def telemetry(cfg):
         try:
             with grpc.insecure_channel("127.0.0.1:2942") as ch:
                 call = ch.unary_stream("/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream",
-                                       request_serializer=Req.SerializeToString, response_deserializer=Resp.FromString)
-                for m in call(Req(), metadata=(("authorization", "Bearer " + cfg["pass"]),)):
+                                       request_serializer=Req.SerializeToString, response_deserializer=lambda b: b)
+                last = 0
+                for raw in call(Req(), metadata=(("authorization", "Bearer " + cfg["pass"]),)):
                     if not live["show"]["telemetry"]:
                         call.cancel()
                         break
-                    live.update(read_frame(m), connected=True, note="ok", at=int(time.time()))
+                    if time.time() - last < .15:  # 20 frames a second come in: only the newest state matters, so nothing queues up
+                        continue
+                    last = time.time()
+                    live.update(place.now(read_frame(Resp.FromString(raw))), connected=True, note="ok", at=int(last))
             live.update(connected=False, mining=False, note="ENDED")  # the game closed the stream
         except grpc.RpcError as e:
             code = e.code().name
@@ -610,7 +648,10 @@ def main():
         cfg = {}
     cfg.setdefault("key", secrets.token_urlsafe(9))
     saved = cfg.get("show") if isinstance(cfg.get("show"), dict) else {}
-    live["show"] = {k: bool(saved.get(k, True)) for k in KEYS}
+    if not cfg.get("by_hand"):  # since version 29 the rock is typed in; reading the screen is only for those who switch it on
+        saved = {k: v for k, v in saved.items() if k not in OFF}
+        cfg["by_hand"] = True
+    live["show"] = {k: bool(saved.get(k, k not in OFF)) for k in KEYS}
     live["lang"] = cfg.get("lang") if cfg.get("lang") in ("uk", "en") else None
     live["fits"] = cfg.get("fits") if isinstance(cfg.get("fits"), dict) else {}
     live["sending"] = bool(cfg.get("shots"))
