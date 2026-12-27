@@ -34,8 +34,12 @@ jobs:
           git add -f site/data/db.json
           git commit -m "Update database" || exit 0
           git pull --rebase && git push
-      - uses: actions/configure-pages@v5
+      - id: pages  # skipped quietly until Pages is switched on in Settings
+        uses: actions/configure-pages@v5
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outcome == 'success'
         with: { path: site }
       - id: deploy
+        if: steps.pages.outcome == 'success'
         uses: actions/deploy-pages@v4
