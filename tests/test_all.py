@@ -1,0 +1,110 @@
+import sys,os,json,tempfile
+R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));sys.path[:0]=[R+"/scripts",R+"/helper",R+"/tests"]
+from urllib.parse import unquote
+import update,helper
+from fake_api import fake
+get=lambda u:fake(unquote(u))
+out=sys.argv[1]; assert update.main(get,out)==0
+d=json.load(open(out)); p=d["prices"]["prices"]
+assert p["agricium"]["raw"] and p["agricium"]["ref"] and p["agricium"]["yield"]; assert p["hadanite"]["ref"] and not p["hadanite"]["raw"]
+assert "7" not in d["prices"]["terminals"] and len(d["gear"]["lasers"])==7 and len(d["gear"]["modules"])==26 and len(d["gear"]["gadgets"])==2
+assert len(d["mining"]["locations"])==45 and len(d["mining"]["rocks"])==24
+def broken(u):
+    if "star-citizen.wiki" in u: raise OSError("down")
+    return get(u)
+assert update.main(broken,out)==0; d2=json.load(open(out)); assert d2["mining"]==d["mining"] and not d2["sources"]["mining"]["ok"] and d2["sources"]["mining"]["version"]
+def down(u): raise OSError("down")
+assert update.main(down,out)==1 and json.load(open(out))["prices"]==d2["prices"]
+update.main(get,out)
+# helper: same message layout as the published reference (field numbers are arbitrary here)
+from google.protobuf import descriptor_pb2 as D,descriptor_pool,message_factory
+f=D.FileDescriptorProto(name="t.proto",package="sc.game.telemetry.v1",syntax="proto3")
+e=f.enum_type.add(name="ActorOperatorMode")
+for n,v in (("UNSPECIFIED",0),("SCANNING",6),("MINING",7)): e.value.add(name="ACTOR_OPERATOR_MODE_"+n,number=v)
+def msg(n,*fs):
+    m=f.message_type.add(name=n)
+    for i,(k,t,rep,opt) in enumerate(fs,1):
+        x=m.field.add(name=k,number=i,label=3 if rep else 1)
+        if t=="s": x.type=9
+        elif t=="e": x.type=14;x.type_name=".sc.game.telemetry.v1.ActorOperatorMode"
+        else: x.type=11;x.type_name=".sc.game.telemetry.v1."+t
+        if opt: m.oneof_decl.add(name="_"+k);x.proto3_optional=True;x.oneof_index=len(m.oneof_decl)-1
+msg("LocationName",("id","s",0,0),("display_name","s",0,0));msg("ActorLocation",("hierarchy","LocationName",1,0))
+msg("ActorState",("operator_mode","e",0,1),("location","ActorLocation",0,1));msg("ActorFrame",("state","ActorState",0,0))
+msg("VehicleState",("name","s",0,0));msg("VehicleFrame",("vehicle","VehicleState",0,0))
+msg("Gun",("name","s",0,0));msg("WeaponsFrame",("guns","Gun",1,0))
+msg("TelemetryStreamRequest");msg("TelemetryStreamResponse",("weapons","WeaponsFrame",0,0),("vehicle","VehicleFrame",0,0),("actor","ActorFrame",0,0))
+s=f.service.add(name="GameTelemetryService");s.method.add(name="TelemetryStream",input_type=".sc.game.telemetry.v1.TelemetryStreamRequest",output_type=".sc.game.telemetry.v1.TelemetryStreamResponse",server_streaming=True)
+t=tempfile.mkdtemp();open(t+"/telemetry.binpb","wb").write(D.FileDescriptorSet(file=[f]).SerializeToString());helper.HERE=t
+_,Resp=helper.load_stream();m=Resp()
+assert helper.read_frame(m)=={"mode":None,"mining":False,"location":[],"vehicle":None,"gear":[]}
+m.actor.state.operator_mode=7;m.actor.state.location.hierarchy.add(display_name="Stanton");m.actor.state.location.hierarchy.add(display_name="Daymar");m.vehicle.vehicle.name="MISC Prospector";m.weapons.guns.add(name="Helix I Mining Laser")
+r=helper.read_frame(Resp.FromString(m.SerializeToString()));assert r["mining"] and r["location"][-1]=="Daymar" and r["vehicle"]=="MISC Prospector" and r["gear"]==["Helix I Mining Laser"],r
+print("updater + helper OK")
+
+# scanner on the screen: pictures drawn here (not the real game font), read with Tesseract instead of the Windows reader
+import eyes,pytesseract
+from PIL import Image,ImageDraw,ImageFont
+assert [eyes.number(x) for x in ("9,000","44O.65","S,120kg","12.4%","MASS","12,5")]==[9000,440.65,5120,12.4,None,12.5]
+def ocr(im):
+    r=pytesseract.image_to_data(im.convert("L").point(lambda v:255-v),config="--psm 11",output_type=pytesseract.Output.DICT)
+    return [(r["text"][i],r["left"][i],r["top"][i],r["width"][i],r["height"][i]) for i in range(len(r["text"])) if r["text"][i].strip()]
+F=lambda s:ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",s)
+def shot(items,size=(1920,1080)):
+    im=Image.new("RGB",size,(12,18,30));q=ImageDraw.Draw(im)
+    for x,y,t,s in items: q.text((x,y),t,font=F(s),fill=(255,190,90))
+    return im
+far=shot([(900,400,"12,000",22),(60,1000,"10,110",22),(1700,60,"SCM 210",20)])
+P=[(1300,300,"SCAN RESULTS",24)]+[(1300,340+i*36,a,22) for i,a in enumerate(["AGRICIUM (ORE)","MASS","RESISTANCE","INSTABILITY"])]+[(1560,376+i*36,a,22) for i,a in enumerate(["9,120","42%","350.25"])]+[(1300,500,"COMPOSITION",22),(1560,500,"24.50 SCU",22)]+[(1300,540+i*36,a,22) for i,a in enumerate(["38.20%  AGRICIUM (ORE)","5.10%  ALUMINUM (ORE)","56.70%  INERT MATERIALS"])]
+L={"location":["Stanton","Unknown rock"]};frames=[None,far,far,shot(P),shot(P)]
+it=iter(frames);db=json.load(open(out))
+import types
+class Stop(BaseException): pass
+def grab():
+    try: return next(it)
+    except StopIteration: raise Stop
+eyes.time=types.SimpleNamespace(time=__import__("time").time,sleep=lambda s:None)
+try: eyes.watch(L,lambda:db,grab,ocr)
+except Stop: pass
+print({k:L.get(k) for k in("signal","rock","eyes")})
+assert L["signal"]["sig"]==12000 and {"k":"agricium","count":3} in L["signal"]["ores"]
+k=L["rock"];assert (k["mass"],k["res"],k["inst"],k["scu"])==(9120,42,350.25,24.5) and k["parts"]==[{"k":"agricium","pct":38.2},{"k":"aluminum","pct":5.1}],k
+W=lambda *a:[(t,x,y,len(t)*12,20) for x,y,t in a]
+assert eyes.read_panel(W((0,0,"MASS"),(200,0,"9,120"),(0,40,"RESISTANCE"),(200,40,"0%"),(0,80,"INSTABILITY"),(200,80,"0.00")),{}) is None  # scan still running
+assert eyes.read_panel(W((0,0,"MASS"),(0,40,"RESISTANCE"),(200,40,"30%")),{}) is None  # unsure: say nothing
+assert eyes.read_signature(W((0,0,"12,001")),[("a",4000,8)]) is None
+print("screen reader OK")
+
+import threading,urllib.request,urllib.error
+helper.HERE=t; os.makedirs(t+"/site",exist_ok=True)
+import shutil;shutil.copytree(R+"/site",t+"/site",dirs_exist_ok=True)
+W2=helper.Web;W2.key="secret";W2.site_url="https://x.github.io/star-miner/"
+srv=helper.ThreadingHTTPServer(("0.0.0.0",0),W2);threading.Thread(target=srv.serve_forever,daemon=True).start();port=srv.server_port
+def req(host,path,h={}):
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(f"http://{host}:{port}{path}",headers=h),timeout=5) as r: return r.status,dict(r.headers),r.read()
+    except urllib.error.HTTPError as e: return e.code,dict(e.headers),b""
+import subprocess;ip=(subprocess.run(["hostname","-I"],capture_output=True,text=True).stdout.split() or ["127.0.0.1"])[0]
+assert req("127.0.0.1","/live")[0]==200 and req("127.0.0.1","/live",{"Host":"evil.example"})[0]==403
+if not ip.startswith("127."):
+    assert req(ip,"/live")[0]==403 and req(ip,"/?k=wrong")[0]==403
+    r=req(ip,"/?k=secret");assert r[0]==200 and "star_miner=secret" in r[1]["Set-Cookie"]
+    assert req(ip,"/live",{"Cookie":"star_miner=secret"})[0]==200 and b"k=secret" in req(ip,"/manifest.webmanifest",{"Cookie":"star_miner=secret"})[2]
+    print("iPad link OK",)
+assert req("127.0.0.1","/../telemetry.binpb")[0]==404
+print("web OK")
+
+from unittest.mock import MagicMock
+tk=MagicMock();tk.Tk.return_value.after=lambda *a:None;box=tk.Frame.return_value;box.winfo_ismapped.return_value=False;tk.Entry.return_value.get.return_value=" abc "
+qr=MagicMock();qr.QRCode.return_value.get_matrix.return_value=[[True,False]]*2
+sys.modules.update(tkinter=tk,qrcode=qr);helper.CFG=t+"/cfg.json";cfg={}
+helper.window(cfg,"http://x");tk.Entry.return_value.bind.call_args[0][1]();assert cfg["pass"]=="abc" and json.load(open(helper.CFG))["pass"]=="abc"
+live0=helper.live;assert set(live0["show"])==set(helper.KEYS) and all(live0["show"].values())
+boxes=[c.kwargs["command"] for c in tk.Checkbutton.call_args_list];assert len(boxes)==len(helper.KEYS)==17
+tk.BooleanVar.return_value.get.return_value=False
+live0["rock"]={"mass":1};boxes[helper.KEYS.index("eyes")]();boxes[helper.KEYS.index("lan")]();boxes[helper.KEYS.index("sell")]()
+assert live0["rock"] is None and json.load(open(helper.CFG))["show"]["sell"] is False
+assert json.loads(req("127.0.0.1","/live")[2])["show"]["sell"] is False
+if not ip.startswith("127."): assert req(ip,"/?k=secret")[0]==403  # iPad access switched off
+eyes.watch(live0,lambda:db,lambda:1/0,ocr,once=True);assert live0["eyes"]=="off"
+print("window and switches OK")

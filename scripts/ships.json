@@ -1,0 +1,9 @@
+[
+ {"name":"Prospector","maker":"MISC","crew":"1","ore":32,"lasers":1,"size":1,"swap":true,"type":"ship"},
+ {"name":"Golem","maker":"Drake","crew":"1","ore":32,"lasers":1,"size":1,"swap":false,"fixed":"Pitman","type":"ship"},
+ {"name":"Hyūn","maker":"Gatac","crew":"1","ore":32,"lasers":1,"size":1,"swap":null,"type":"ship"},
+ {"name":"MOLE","maker":"ARGO","crew":"2–4","ore":96,"lasers":3,"size":2,"swap":true,"type":"ship"},
+ {"name":"ROC","maker":"Greycat","crew":"1","ore":null,"lasers":1,"size":0,"swap":null,"type":"ground"},
+ {"name":"ROC-DS","maker":"Greycat","crew":"2","ore":null,"lasers":1,"size":0,"swap":null,"type":"ground"},
+ {"name":"ATLS GEO","maker":"ARGO","crew":"1","ore":null,"lasers":1,"size":0,"swap":null,"type":"ground"}
+]

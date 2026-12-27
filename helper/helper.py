@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Star Miner Helper: reads Star Citizen's official local telemetry (5.0+) and the scanner on the screen,
+and hands them to the web app. Read-only: it never sends actions to the game."""
+import hmac, ipaddress, json, mimetypes, os, secrets, socket, sys, threading, time, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie
+from urllib.parse import parse_qs, urlsplit
+
+import eyes
+
+HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+CFG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "StarMinerHelper.json")
+PORT = 8787
+MINING = "ACTOR_OPERATOR_MODE_MINING"
+# what the person can switch on and off in the window; the browser and the iPad follow at once
+OPTIONS = (
+    ("Робота програми", (("telemetry", "З'єднання з грою (телеметрія)"), ("eyes", "Читати сканер з екрана"), ("lan", "Доступ для iPad і телефона"),
+                          ("auto", "Самому відкривати камінь, коли його знайдено"))),
+    ("Екран гри", (("where", "Де я і мій корабель"), ("signal", "Руда за сигнатурою"), ("near", "Камені цієї локації"), ("numbers", "Маса, resistance, instability, SCU"),
+                    ("inside", "Склад каменю"), ("price", "Ціни та вартість каменю"), ("sell", "Де продати"), ("crack", "Чи зламаю камінь"), ("advice", "Найкращий лазер і модулі"))),
+    ("Розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"))),
+)
+KEYS = [k for _, items in OPTIONS for k, _ in items]
+live = {"helper": 1, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
+        "signal": None, "rock": None, "eyes": "starting",
+        "show": {k: True for k in KEYS}, "lang": None}
+
+
+def has(msg, name):
+    f = msg.DESCRIPTOR.fields_by_name.get(name)
+    if f is None:
+        return False
+    return msg.HasField(name) if f.has_presence else True
+
+
+def child(msg, type_name):
+    """The set sub-message of this type, whatever its field is called."""
+    for f, v in msg.ListFields():
+        if f.message_type is not None and f.message_type.name == type_name and not hasattr(v, "add"):
+            return v
+    return None
+
+
+def texts(msg):
+    """Every text inside a message: used to find the names of the fitted mining lasers."""
+    out = []
+    for f, v in msg.ListFields():
+        for x in (v if hasattr(v, "add") or isinstance(v, (list, tuple)) or type(v).__name__.startswith("Repeated") else [v]):
+            if isinstance(x, str):
+                out.append(x)
+            elif hasattr(x, "ListFields"):
+                out += texts(x)
+    return out
+
+
+def read_frame(m):
+    out = {"mode": None, "mining": False, "location": [], "vehicle": None, "gear": []}
+    actor = child(m, "ActorFrame")
+    st = child(actor, "ActorState") if actor is not None else None
+    if st is not None:
+        if has(st, "operator_mode"):
+            f = st.DESCRIPTOR.fields_by_name["operator_mode"]
+            v = f.enum_type.values_by_number.get(st.operator_mode)
+            out["mode"] = v.name.replace("ACTOR_OPERATOR_MODE_", "") if v else None
+            out["mining"] = bool(v and v.name == MINING)
+        if has(st, "location"):
+            out["location"] = [x.display_name for x in st.location.hierarchy if x.display_name]
+    veh = child(m, "VehicleFrame")
+    vs = child(veh, "VehicleState") if veh is not None else None
+    if vs is not None:
+        out["vehicle"] = vs.name or None
+    guns = child(m, "WeaponsFrame")
+    if guns is not None:
+        out["gear"] = texts(guns)[:40]
+    return out
+
+
+def load_stream():
+    from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
+    fds = descriptor_pb2.FileDescriptorSet()
+    with open(os.path.join(HERE, "telemetry.binpb"), "rb") as f:
+        fds.ParseFromString(f.read())
+    pool = descriptor_pool.DescriptorPool()
+    for fd in fds.file:
+        pool.Add(fd)
+    meth = pool.FindServiceByName("sc.game.telemetry.v1.GameTelemetryService").methods_by_name["TelemetryStream"]
+    return message_factory.GetMessageClass(meth.input_type), message_factory.GetMessageClass(meth.output_type)
+
+
+def telemetry(cfg):
+    import grpc
+    Req, Resp = load_stream()
+    while True:
+        if not cfg.get("pass") or not live["show"]["telemetry"]:
+            live.update(connected=False, mining=False, location=[], vehicle=None, gear=[], note="NO_PASS" if not cfg.get("pass") else "OFF")
+            time.sleep(1)
+            continue
+        try:
+            with grpc.insecure_channel("127.0.0.1:2942") as ch:
+                call = ch.unary_stream("/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream",
+                                       request_serializer=Req.SerializeToString, response_deserializer=Resp.FromString)
+                for m in call(Req(), metadata=(("authorization", "Bearer " + cfg["pass"]),)):
+                    if not live["show"]["telemetry"]:
+                        call.cancel()
+                        break
+                    live.update(read_frame(m), connected=True, note="ok", at=int(time.time()))
+        except grpc.RpcError as e:
+            code = e.code().name
+            live.update(connected=False, mining=False, note=code)
+            if code in ("UNAUTHENTICATED", "RESOURCE_EXHAUSTED"):
+                cfg["pass"] = ""  # never repeat a wrong passphrase: the window asks for a new one
+                save(cfg)
+                live["note"] = code
+                time.sleep(3)
+                continue
+        except Exception as e:
+            live.update(connected=False, mining=False, note=type(e).__name__)
+        time.sleep(5)
+
+
+def save(cfg):
+    with open(CFG, "w", encoding="utf-8") as f:
+        json.dump(cfg, f)
+
+
+class Web(BaseHTTPRequestHandler):
+    site_url, cache, key, seen = "", (0, b""), "", 0
+
+    def log_message(self, *a):
+        pass
+
+    def allowed_host(self):
+        h = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
+        if h == "localhost":
+            return True
+        try:
+            return ipaddress.ip_address(h).is_private
+        except ValueError:
+            return False
+
+    def may_enter(self):
+        """This PC always may. Other devices need the key from the QR code."""
+        if ipaddress.ip_address(self.client_address[0]).is_loopback:
+            return True
+        if not live["show"]["lan"]:
+            return False
+        c = SimpleCookie(self.headers.get("Cookie") or "").get("star_miner")
+        given = (parse_qs(urlsplit(self.path).query).get("k") or [c.value if c else ""])[0]
+        return hmac.compare_digest(given.encode(), self.key.encode())
+
+    def reply(self, code, body=b"", ctype="application/json"):
+        self.send_response(code)
+        origin = self.headers.get("Origin")
+        u = urlsplit(self.site_url)
+        if origin and origin == f"{u.scheme}://{u.netloc}":
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Vary", "Origin")
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        if code == 200 and "k=" in urlsplit(self.path).query:
+            self.send_header("Set-Cookie", f"star_miner={self.key}; Max-Age=31536000; HttpOnly; SameSite=Lax; Path=/")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self.reply(204 if self.allowed_host() else 403)
+
+    @classmethod
+    def database(cls):
+        if time.time() - Web.cache[0] > 600:
+            try:
+                with urllib.request.urlopen(cls.site_url + "data/db.json", timeout=15) as r:
+                    Web.cache = (time.time(), r.read())
+            except Exception:
+                if not Web.cache[1]:
+                    with open(os.path.join(HERE, "site", "data", "db.json"), "rb") as f:
+                        return f.read()
+        return Web.cache[1]
+
+    def do_GET(self):
+        if not self.allowed_host():
+            return self.reply(403)
+        if not self.may_enter():
+            return self.reply(403, "Відскануй QR-код у вікні Star Miner на ПК.".encode(), "text/plain; charset=utf-8")
+        path = urlsplit(self.path).path
+        if path == "/live":
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                Web.seen = time.time()
+            return self.reply(200, json.dumps(live, ensure_ascii=False).encode())
+        if path == "/data/db.json":
+            return self.reply(200, self.database())
+        root = os.path.realpath(os.path.join(HERE, "site"))
+        full = os.path.realpath(os.path.join(root, path.lstrip("/") or "index.html"))
+        if not full.startswith(root + os.sep) or not os.path.isfile(full):
+            return self.reply(404)
+        with open(full, "rb") as f:
+            body = f.read()
+            if path == "/manifest.webmanifest":  # the Home Screen icon keeps the key
+                body = json.dumps({**json.loads(body), "start_url": f"./?k={self.key}"}).encode()
+            self.reply(200, body, mimetypes.guess_type(full)[0] or "application/octet-stream")
+
+
+def lan_ip():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def selftest():
+    """Used while building: checks that Windows text recognition works inside the finished program."""
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.new("RGB", (900, 220), "black")
+    ImageDraw.Draw(im).text((40, 60), "MASS 9,120  RESISTANCE 42%", fill="white", font=ImageFont.load_default(48))
+    words = eyes.windows_ocr()(im)
+    return 0 if any("MASS" in w[0].upper() for w in words) else 1
+
+
+def set_option(cfg, key, value):
+    live["show"] = {**live["show"], key: bool(value)}
+    cfg["show"] = live["show"]
+    if key == "eyes" and not value:
+        live.update(signal=None, rock=None)
+    save(cfg)
+
+
+def set_lang(cfg, value):
+    live["lang"] = cfg["lang"] = value
+    save(cfg)
+
+
+def window(cfg, address):
+    """The control panel: connection on the left, everything that can be switched on the right."""
+    import tkinter as tk, webbrowser
+    import qrcode
+    BG, FG, DIM, ORE, GOOD, BAD, SEL = "#12191b", "#e8eeec", "#9db0b1", "#f2b441", "#6fd08c", "#ff8a73", "#0d1315"
+    root = tk.Tk(); root.title("Star Miner"); root.configure(bg=BG, padx=24, pady=18); root.resizable(False, False)
+    left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=BG)
+    left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(32, 0))
+    text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=BG, fg=fg, font=("Segoe UI", size), justify="left", wraplength=330)
+    text("Star Miner", 18).pack(anchor="w")
+    tk.Button(left, text="Відкрити в браузері", bg=ORE, fg="#1c1503", activebackground=ORE, relief="flat", font=("Segoe UI", 13, "bold"), padx=16, pady=9,
+              command=lambda: webbrowser.open(f"http://localhost:{PORT}/")).pack(fill="x", pady=(8, 12))
+    lights = [text("") for _ in range(3)]
+    for l in lights:
+        l.pack(anchor="w")
+    box = tk.Frame(left, bg=BG)
+    text("Один раз встав passphrase з гри:\nOptions > Comms, FOIP, VR & Head Tracking.\nТам само постав Game Telemetry = Yes.", 10, DIM, box).pack(anchor="w", pady=(10, 4))
+    entry = tk.Entry(box, show="•", width=32, font=("Segoe UI", 11)); entry.pack(side="left")
+
+    def accept(*_):
+        if entry.get().strip():
+            cfg["pass"] = entry.get().strip(); save(cfg); entry.delete(0, "end"); live["note"] = "connecting"
+    entry.bind("<Return>", accept)
+    tk.Button(box, text="OK", command=accept).pack(side="left", padx=6)
+    qr = tk.Frame(left, bg=BG); qr.pack(anchor="w", pady=(12, 0))
+    text("iPad або телефон: наведи камеру на код.\nПристрій має бути в тому ж Wi-Fi.", 10, DIM, qr).pack(anchor="w", pady=(0, 6))
+    q = qrcode.QRCode(border=3); q.add_data(address); q.make(); m = q.get_matrix(); px = max(4, 220 // len(m))
+    cv = tk.Canvas(qr, width=px * len(m), height=px * len(m), bg="white", highlightthickness=0); cv.pack(anchor="w")
+    for y, line in enumerate(m):
+        for x, on in enumerate(line):
+            if on:
+                cv.create_rectangle(x * px, y * px, (x + 1) * px, (y + 1) * px, fill="black", width=0)
+
+    text("Що показувати", 14, FG, right).pack(anchor="w")
+    keep = []  # Tk forgets variables that nothing holds
+    for head, items in OPTIONS:
+        text(head, 11, ORE, right).pack(anchor="w", pady=(10, 2))
+        for key, label in items:
+            v = tk.BooleanVar(value=live["show"][key]); keep.append(v)
+            tk.Checkbutton(right, text=label, variable=v, command=lambda k=key, v=v: set_option(cfg, k, v.get()), bg=BG, fg=FG, selectcolor=SEL,
+                           activebackground=BG, activeforeground=FG, font=("Segoe UI", 11), anchor="w", highlightthickness=0, bd=0).pack(anchor="w")
+    text("Мова в браузері", 11, ORE, right).pack(anchor="w", pady=(10, 2))
+    row = tk.Frame(right, bg=BG); row.pack(anchor="w")
+    lang = tk.StringVar(value=live["lang"] or "uk"); keep.append(lang)
+    for code, label in (("uk", "Українська"), ("en", "English")):
+        tk.Radiobutton(row, text=label, value=code, variable=lang, command=lambda: set_lang(cfg, lang.get()), bg=BG, fg=FG, selectcolor=SEL,
+                       activebackground=BG, activeforeground=FG, font=("Segoe UI", 11), highlightthickness=0, bd=0).pack(side="left", padx=(0, 12))
+
+    def tick():
+        eye, on, pad = live["eyes"], live["show"], time.time() - Web.seen < 6
+        state = ((live["connected"], "З'єднання з грою вимкнено" if not on["telemetry"] else "Гра підключена" if live["connected"] else "Чекаю на гру"),
+                 (eye == "ok" and on["eyes"], "Читання екрана вимкнено" if not on["eyes"] else "Бачу екран гри" if eye == "ok" else "Не можу читати екран: " + eye[7:80] if eye.startswith("error") else "Екран читаю, коли гра попереду"),
+                 (pad and on["lan"], "Доступ для iPad вимкнено" if not on["lan"] else "iPad або телефон на зв'язку" if pad else "iPad або телефон ще не підключено"))
+        for l, (ok, t) in zip(lights, state):
+            l.config(text="●  " + t, fg=GOOD if ok else BAD if t.startswith("Не можу") else DIM)
+        if cfg.get("pass"):
+            box.pack_forget()
+        elif not box.winfo_ismapped():
+            box.pack(anchor="w", before=qr)
+        if not on["lan"]:
+            qr.pack_forget()
+        elif not qr.winfo_ismapped():
+            qr.pack(anchor="w", pady=(12, 0))
+        root.after(700, tick)
+    tick()
+    root.mainloop()
+
+
+def main():
+    if "--selftest" in sys.argv:
+        import grpc, qrcode, tkinter  # noqa: F401 - must be inside the finished program
+        load_stream()
+        sys.exit(selftest())
+    mimetypes.add_type("text/javascript", ".js")
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
+    try:
+        with open(CFG, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
+    cfg.setdefault("key", secrets.token_urlsafe(9))
+    saved = cfg.get("show") if isinstance(cfg.get("show"), dict) else {}
+    live["show"] = {k: bool(saved.get(k, True)) for k in KEYS}
+    live["lang"] = cfg.get("lang") if cfg.get("lang") in ("uk", "en") else None
+    save(cfg)
+    Web.key = cfg["key"]
+    with open(os.path.join(HERE, "site_url.txt"), encoding="utf-8") as f:
+        Web.site_url = live["site"] = f.read().strip()
+    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Web)
+    for target, args in ((telemetry, (cfg,)), (eyes.watch, (live, lambda: json.loads(Web.database()))), (srv.serve_forever, ())):
+        threading.Thread(target=target, args=args, daemon=True).start()
+    window(cfg, f"http://{lan_ip()}:{PORT}/?k={cfg['key']}")
+
+
+if __name__ == "__main__":
+    main()

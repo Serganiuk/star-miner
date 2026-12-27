@@ -1,0 +1,32 @@
+name: Build Windows helper
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["helper/**", "site/*", ".github/workflows/helper.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install grpcio grpcio-tools protobuf pyinstaller pillow winocr qrcode
+      - name: Compile the official telemetry protocol from Cloud Imperium
+        run: |
+          git clone --depth 1 https://github.com/cig-oss/sc-stardeck-plugin.git cig
+          P=cig/crates/sc-telemetry-proto/proto
+          python -m grpc_tools.protoc -I "$P" --include_imports --descriptor_set_out=helper/telemetry.binpb $(find "$P" -name '*.proto')
+          echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" > helper/site_url.txt
+      - run: pyinstaller --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "site;site" --collect-all winocr --collect-all winrt helper/helper.py
+      - name: Check screen reading
+        run: ./dist/StarMinerHelper.exe --selftest
+      - name: Publish the download
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view helper >/dev/null 2>&1 || gh release create helper --title "Star Miner Helper (Windows)" --notes "Telemetry helper for Star Citizen 5.0+"
+          gh release upload helper dist/StarMinerHelper.exe --clobber

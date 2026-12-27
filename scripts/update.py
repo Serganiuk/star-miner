@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Builds site/data/db.json from UEX and the Star Citizen Wiki API. Standard library only.
+If a source fails, the previous good data of that source is kept and marked as old."""
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "site", "data", "db.json")
+UEX = "https://api.uexcorp.uk/2.0/"
+WIKI = "https://api.star-citizen.wiki/api/"
+PAUSE = 1.1  # stay under 60 requests a minute
+
+
+def fetch(url, tries=4):
+    for i in range(tries):
+        try:
+            time.sleep(PAUSE)
+            rq = urllib.request.Request(url, headers={"User-Agent": "star-miner/1.0", "Accept": "application/json"})
+            with urllib.request.urlopen(rq, timeout=90) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or i == tries - 1:
+                raise
+            time.sleep(20 * (i + 1))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+            if i == tries - 1:
+                raise
+            time.sleep(10 * (i + 1))
+
+
+def uex(res, get):
+    d = get(UEX + res)
+    if d.get("status") != "ok" or not d.get("data"):
+        raise RuntimeError(f"UEX {res}: {d.get('status')}")
+    return d["data"]
+
+
+def wiki_all(path, get, **params):
+    out, page = [], 1
+    while True:
+        q = urllib.parse.urlencode({**params, "page[number]": page})
+        d = get(f"{WIKI}{path}?{q}")
+        out += d["data"]
+        if page >= (d.get("meta") or {}).get("last_page", 1):
+            return out
+        page += 1
+
+
+def base(name):
+    """'Agricium (Ore)', 'Quantainium (Raw)', 'Raw Ice' -> one key for ore and refined metal."""
+    n = re.sub(r"\s*\((ore|raw|gem|mineral|metal)\)", "", name or "", flags=re.I)
+    n = re.sub(r"^raw\s+|\s+ore$", "", n.strip(), flags=re.I)
+    return n.strip().lower()
+
+
+def title(name):
+    n = re.sub(r"\s*\((ore|raw|gem|mineral|metal)\)", "", name or "", flags=re.I)
+    return re.sub(r"^raw\s+|\s+ore$", "", n.strip(), flags=re.I).strip()
+
+
+def num(x, default=None):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return default
+
+
+def build_prices(get):
+    comm = {c["id"]: c for c in uex("commodities", get)}
+    terms, prices = {}, {}
+    for t in uex("terminals", get):
+        place = next((t.get(k) for k in ("city_name", "space_station_name", "outpost_name", "moon_name", "planet_name", "orbit_name") if t.get(k)), "")
+        if t.get("is_available_live") in (0, "0"):
+            continue
+        terms[t["id"]] = {"n": t.get("displayname") or t.get("nickname") or t["name"], "s": t.get("star_system_name") or "",
+                          "p": t.get("planet_name") or t.get("orbit_name") or "", "l": place, "r": int(t.get("is_refinery") or 0)}
+
+    def slot(cid):
+        c = comm.get(cid)
+        if not c:
+            return None, None
+        raw = bool(c.get("is_raw"))
+        e = prices.setdefault(base(c["name"]), {"name": title(c["name"]), "raw": [], "ref": [], "yield": [], "kind": c.get("kind"),
+                                                "volatile": 0, "illegal": 0})
+        e["volatile"] |= int(c.get("is_volatile_qt") or 0) | int(c.get("is_volatile_time") or 0)
+        e["illegal"] |= int(c.get("is_illegal") or 0)
+        return e, raw
+
+    for r in uex("commodities_raw_prices_all", get):
+        e, _ = slot(r["id_commodity"])
+        if e and r["id_terminal"] in terms and num(r.get("price_sell"), 0) > 0:
+            e["raw"].append([r["id_terminal"], round(r["price_sell"]), r.get("date_modified") or 0])
+    seen = set()
+    for r in uex("commodities_prices_all", get):
+        e, raw = slot(r["id_commodity"])
+        if e and r["id_terminal"] in terms and num(r.get("price_sell"), 0) > 0:
+            key = (r["id_commodity"], r["id_terminal"], r["price_sell"])
+            if key in seen:
+                continue
+            seen.add(key)
+            # hand gems are 'raw' and have no refined form: they are sold as they are
+            c = comm[r["id_commodity"]]
+            where = "raw" if raw and c.get("id_parent") else "ref"
+            e[where].append([r["id_terminal"], round(r["price_sell"]), r.get("date_modified") or 0, round(num(r.get("scu_sell"), 0) or 0)])
+    for r in uex("refineries_yields", get):
+        e, _ = slot(r["id_commodity"])
+        if e and r["id_terminal"] in terms:
+            e["yield"].append([r["id_terminal"], r["value"]])
+    for e in prices.values():
+        e["raw"].sort(key=lambda p: -p[1]); e["ref"].sort(key=lambda p: -p[1]); e["yield"].sort(key=lambda p: -p[1])
+    if len(terms) < 30 or sum(bool(e["ref"]) for e in prices.values()) < 20:
+        raise RuntimeError("UEX returned too little data")
+    methods = [{"n": m["name"], "y": m.get("rating_yield"), "c": m.get("rating_cost"), "s": m.get("rating_speed")}
+               for m in uex("refineries_methods", get)]
+    return {"terminals": terms, "prices": prices, "methods": methods}
+
+
+def build_mining(get):
+    ores, loc_ids = {}, {}
+    for c in wiki_all("commodities", get, **{"filter[kind]": "mineable", "page[size]": 20}):
+        k = base(c["name"])
+        o = {"k": k, "name": title(c["name"]), "tier": c.get("tier"), "sig": c.get("signature"), "inst": c.get("instability"),
+             "res": c.get("resistance"), "density": c.get("density_g_per_cc"), "methods": c.get("methods") or [],
+             "systems": [s.replace(" System", "") for s in c.get("systems") or []]}
+        if k not in ores or len(o["methods"]) > len(ores[k]["methods"]):
+            ores[k] = o
+        for l in c.get("locations") or []:
+            loc_ids[l["uuid"]] = l
+    if len(ores) < 15 or len(loc_ids) < 30:
+        raise RuntimeError("Wiki returned too few ores")
+    rocks, index, locs, version = [], {}, [], None
+    for uid, l in loc_ids.items():
+        d = get(f"{WIKI}locations/{uid}?include=resources")["data"]
+        version = version or d.get("version")
+        groups = []
+        for g in d.get("resources") or []:
+            if g.get("resource_kind") != "mineable":
+                continue
+            deps = []
+            for r in g.get("resources") or []:
+                parts = {}
+                for m in r.get("materials") or []:
+                    parts.setdefault((base(m["name"]), m.get("quality_min"), m.get("quality_max"), m.get("min_percentage"), m.get("max_percentage")),
+                                     [base(m["name"]), title(m["name"]), m.get("min_percentage"), m.get("max_percentage"), m.get("quality_min"),
+                                      m.get("quality_max"), m.get("instability"), m.get("resistance")])
+                cl = r.get("clustering") or {}
+                rock = {"n": title(r.get("name")), "k": base(r.get("name")), "tier": r.get("tier"), "sig": r.get("signature"),
+                        "cl": [cl.get("min_size"), cl.get("max_size")] if cl else None, "m": g.get("mining_type"), "parts": list(parts.values())}
+                key = json.dumps(rock, sort_keys=True)
+                if key not in index:
+                    index[key] = len(rocks); rocks.append(rock)
+                deps.append([index[key], r.get("relative_probability_max_percent")])
+            if deps:
+                groups.append({"m": g.get("mining_type"), "p": g.get("group_probability_max_percent"), "r": deps})
+        if groups:
+            par = d.get("parent") or {}
+            locs.append({"id": uid, "n": d.get("name") or l.get("display_name"), "s": (d.get("system") or l.get("system") or "").replace(" System", ""),
+                         "t": (d.get("type") or {}).get("name") or l.get("type"), "p": par.get("name") or l.get("parent_name"), "g": groups})
+    if len(locs) < 20:
+        raise RuntimeError("Wiki returned too few locations")
+    return {"ores": list(ores.values()), "rocks": rocks, "locations": sorted(locs, key=lambda x: (x["s"], x["n"] or "")), "version": version}
+
+
+def shops(it):
+    out = []
+    for p in (it.get("uex_prices") or {}).get("purchase") or []:
+        if num(p.get("price_buy"), 0) > 0:
+            sl = p.get("starmap_location") or {}
+            out.append([p.get("terminal_name"), sl.get("system") if isinstance(sl.get("system"), str) else "", round(num(p["price_buy"]))])
+    return sorted(out, key=lambda x: x[2])
+
+
+def build_gear(get):
+    lasers, mods, version = {}, {}, None
+    for it in wiki_all("items", get, **{"filter[type]": "WeaponMining", "page[size]": 25}):
+        ml, cls = it.get("mining_laser") or {}, it.get("class_name") or ""
+        version = version or it.get("version")
+        pw = ml.get("laser_power") or {}
+        if not pw.get("max") or re.search(r"test|mpuv|template", cls, re.I):
+            continue
+        name = re.sub(r"\s*(Mining Laser)?\s*(\(\d+\))?$", "", it["name"])
+        lasers.setdefault(name, {"n": name, "size": it.get("size"), "min": pw.get("min"), "max": pw["max"], "ext": ml.get("extraction_throughput"),
+                                 "opt": ml.get("optimal_range"), "rng": ml.get("maximum_range"), "slots": ml.get("module_slots") or 0,
+                                 "mod": ml.get("modifiers") or {}, "shops": shops(it)})
+    for kind, flt in (("module", {"filter[type]": "MiningModifier"}), ("gadget", {"filter[classification]": "Mining.Gadget"})):
+        for it in wiki_all("items", get, **flt, **{"page[size]": 25}):
+            mm = it.get("mining_modifier") or {}
+            if not mm or re.search(r"test|template", it.get("class_name") or "", re.I):
+                continue
+            name = re.sub(r"\s*Module$", "", it["name"])
+            is_gadget = "Gadget" in (it.get("classification") or "") or mm.get("item_type") == "Gadget"
+            mods.setdefault(("gadget" if is_gadget else "module", name),
+                            {"n": name, "active": mm.get("type") == "Active", "uses": mm.get("charges"), "sec": mm.get("duration"),
+                             "power": mm.get("power_modifier") or 0, "mod": mm.get("modifier_map") or {}, "shops": shops(it)})
+    if len(lasers) < 6 or len(mods) < 10:
+        raise RuntimeError("Wiki returned too little equipment")
+    return {"lasers": sorted(lasers.values(), key=lambda x: (x["size"] or 0, x["n"])),
+            "modules": sorted((v for (k, _), v in mods.items() if k == "module"), key=lambda x: x["n"]),
+            "gadgets": sorted((v for (k, _), v in mods.items() if k == "gadget"), key=lambda x: x["n"]), "version": version}
+
+
+def main(get=fetch, out=OUT):
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        with open(out, encoding="utf-8") as f:
+            db = json.load(f)
+    except (OSError, ValueError):
+        db = {}
+    db.setdefault("sources", {})
+    ok = 0
+    for key, fn in (("prices", build_prices), ("mining", build_mining), ("gear", build_gear)):
+        try:
+            data = fn(get)
+            db[key] = data
+            db["sources"][key] = {"ok": True, "at": now, "version": data.get("version")}
+            ok += 1
+            print("OK", key)
+        except Exception as e:  # keep the last good copy
+            old = db["sources"].get(key, {})
+            db["sources"][key] = {**old, "ok": False, "error": f"{type(e).__name__}: {e}"[:200]}
+            print("FAILED", key, repr(e), file=sys.stderr)
+    try:
+        db["game"] = uex("game_versions", get).get("live")
+        db["sources"].get("prices", {})["version"] = db["game"]
+    except Exception as e:
+        print("FAILED game version", repr(e), file=sys.stderr)
+    with open(os.path.join(ROOT, "scripts", "ships.json"), encoding="utf-8") as f:
+        db["ships"] = json.load(f)
+    db["checked"] = now
+    if ok:
+        db["updated"] = now
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(db, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(out + ".tmp", out)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

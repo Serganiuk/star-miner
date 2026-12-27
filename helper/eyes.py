@@ -1,0 +1,224 @@
+"""Reads the scanner off the screen: signature first, then the SCAN RESULTS panel.
+Looks only at the Star Citizen window while it is in front. Pictures stay in memory and are never saved or sent."""
+import difflib, re, sys, time
+
+FIX = str.maketrans("OoQDSsBIl|iZz", "0000558111122")
+LABELS = {"mass": "mass", "res": "resistance", "inst": "instability"}
+
+
+def number(tok):
+    """'9,000' -> 9000, '44O.65' -> 440.65, 'S,120kg' -> 5120; None when it is not a number."""
+    t = re.sub(r"(?i)(kg|scu|%)$", "", tok.strip().strip(":;()[]<>"))
+    if not t or sum(c.isdigit() for c in t) * 2 < len(re.sub(r"[.,]", "", t)):
+        return None
+    t = t.translate(FIX)
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", t):
+        t = t.replace(",", "")
+    t = t.replace(",", ".")
+    return float(t) if re.fullmatch(r"\d+(\.\d+)?", t) else None
+
+
+def rows(words):
+    """words: (text, x, y, w, h) -> lines from top to bottom, words from left to right"""
+    out = []
+    for w in sorted(words, key=lambda w: w[2] + w[4] / 2):
+        mid = w[2] + w[4] / 2
+        if out and abs(out[-1]["mid"] - mid) < 0.6 * max(out[-1]["h"], w[4]):
+            r = out[-1]; r["w"].append(w); r["mid"] = (r["mid"] * (len(r["w"]) - 1) + mid) / len(r["w"])
+        else:
+            out.append({"mid": mid, "h": w[4], "w": [w]})
+    return [sorted(r["w"], key=lambda w: w[1]) for r in out]
+
+
+def like(a, b, cut=0.78):
+    a, b = re.sub(r"[^a-z]", "", a.lower()), re.sub(r"[^a-z]", "", b.lower())
+    return bool(a) and difflib.SequenceMatcher(None, a, b).ratio() >= cut
+
+
+def label_boxes(words):
+    return [w for w in words if any(like(w[0], v) for v in LABELS.values())]
+
+
+def right_of(row, i):
+    """numbers next to the word i, joining '12 540'"""
+    out, reach = [], row[i][1] + row[i][3]
+    for w in row[i + 1:]:
+        if w[1] - reach > 14 * w[4]:
+            break
+        out.append(w); reach = w[1] + w[3]
+    return out
+
+
+def read_panel(words, ores):
+    """ores: {key: name}. Returns the rock, or None unless mass and resistance were both read."""
+    rs, got, parts, used = rows(words), {}, {}, set()
+    for ri, row in enumerate(rs):
+        for i, w in enumerate(row):
+            for key, lab in LABELS.items():
+                if key in got or not like(w[0], lab):
+                    continue
+                nums = [number(x[0]) for x in right_of(row, i)]
+                nums = [n for n in nums if n is not None]
+                if not nums and ri + 1 < len(rs):  # value written under the label
+                    nums = [n for n in (number(x[0]) for x in rs[ri + 1] if abs(x[1] - w[1]) < 6 * w[4]) if n is not None]
+                if nums:
+                    got[key] = nums[0]; used.add(ri)
+    if "mass" not in got or "res" not in got:
+        return None
+    names = {k: re.sub(r"[^a-z]", "", v.lower()) for k, v in ores.items()}
+    scu = None
+    for ri, row in enumerate(rs):
+        text = " ".join(w[0] for w in row)
+        if scu is None and re.search(r"(?i)\bscu\b", text):
+            m = re.search(r"(?i)(\d[\d.,]*)\s*scu|scu\s*:?\s*(\d[\d.,]*)", text)
+            scu = number(m[1] or m[2]) if m else None
+        if ri in used:
+            continue
+        pct = next((number(w[0]) for w in row if w[0].rstrip().endswith("%") and number(w[0]) is not None), None)
+        if pct is None:
+            m = re.search(r"(\d+(?:[.,]\d+)?)\s+%", text)
+            pct = number(m[1]) if m else None
+        if pct is None or not 0 < pct <= 100:
+            continue
+        cand = [(difflib.SequenceMatcher(None, re.sub(r"[^a-z]", "", w[0].lower()), n).ratio(), k) for w in row if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 3 for k, n in names.items()]
+        r, k = max(cand, default=(0, None))
+        if r >= 0.8:
+            parts[k] = round(parts.get(k, 0) + pct, 2)
+    if not (1 <= got["mass"] <= 5e6 and 0 <= got["res"] <= 100) or sum(parts.values()) > 101.5:
+        return None
+    if got["res"] == 0 and got.get("inst", 0) == 0 and not parts:
+        return None  # the game shows zeros while the scan is still running
+    return {"mass": got["mass"], "res": got["res"], "inst": got.get("inst"), "scu": scu,
+            "parts": [{"k": k, "pct": p} for k, p in sorted(parts.items(), key=lambda x: -x[1])]}
+
+
+def read_signature(words, sigs):
+    """sigs: [(ore key, signature of one rock, biggest group)]. Only exact multiples count."""
+    best = None
+    for w in words:
+        t = w[0].strip()
+        n = number(t)
+        if n is None or n != int(n) or not 1000 <= n <= 200000 or re.search(r"(?i)%|kg|scu|[.]", t):
+            continue
+        hits = sorted({(k, int(n // s)) for k, s, big in sigs if s and n % s == 0 and 1 <= n // s <= big}, key=lambda h: (h[1], h[0]))
+        if hits and (best is None or w[4] > best[1]):
+            best = ({"sig": int(n), "ores": [{"k": k, "count": c} for k, c in hits]}, w[4])
+    return best[0] if best else None
+
+
+class Steady:
+    """Lets a value through only after it was read the same way twice."""
+    def __init__(self):
+        self.last = self.shown = None
+
+    def put(self, v):
+        same, self.last = v is not None and v == self.last, v
+        if same and v != self.shown:
+            self.shown = v
+            return v
+        return None
+
+
+def known(db, place):
+    """Signatures for this place when it is known, otherwise all of them."""
+    m = db.get("mining") or {}
+    rocks, ores = m.get("rocks") or [], m.get("ores") or []
+    names = {o["k"]: o["name"] for o in ores}
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    here = {norm(p) for p in place}
+    idx = {r[0] for l in m.get("locations") or [] if norm(l["n"]) in here for g in l["g"] for r in g["r"]}
+    pick = [rocks[i] for i in idx] if idx else rocks
+    sigs = {(r["k"], r["sig"], max((r.get("cl") or [1, 1])[1] or 1, 8)) for r in pick if r.get("sig")}
+    if not idx:
+        sigs |= {(o["k"], o["sig"], 8) for o in ores if o.get("sig")}
+    return names, sorted(sigs)
+
+
+def crop_words(ocr, img, box, scale):
+    part = img.crop(box)
+    scale = min(scale, 2560 / max(part.size))
+    part = part.resize((max(1, int(part.width * scale)), max(1, int(part.height * scale))))
+    return [(t, x / scale + box[0], y / scale + box[1], w / scale, h / scale) for t, x, y, w, h in ocr(part)]
+
+
+def look(img, ocr, names, sigs):
+    W, H = img.size
+    words = crop_words(ocr, img, (0, 0, W, H), 1.5)
+    found = label_boxes(words)
+    if len(found) >= 2:  # the panel is on screen: read it again, enlarged
+        x0, y0 = min(w[1] for w in found), min(w[2] for w in found)
+        h = max(w[4] for w in found)
+        box = tuple(int(v) for v in (max(0, x0 - 12 * h), max(0, y0 - 8 * h), min(W, x0 + 34 * h), min(H, y0 + 34 * h)))
+        for ws in (crop_words(ocr, img, box, 3), [w for w in words if box[0] <= w[1] <= box[2] and box[1] <= w[2] <= box[3]]):
+            rock = read_panel(ws, names)
+            if rock:
+                return rock, None
+        return None, None
+    return None, read_signature(crop_words(ocr, img, (int(W * .15), int(H * .12), int(W * .85), int(H * .8)), 2), sigs)
+
+
+def windows_ocr():
+    import winocr
+
+    def run(img):
+        r = winocr.recognize_pil_sync(img.convert("RGBA"), "en")
+        return [(w["text"], w["bounding_rect"]["x"], w["bounding_rect"]["y"], w["bounding_rect"]["width"], w["bounding_rect"]["height"])
+                for l in r["lines"] for w in l["words"]]
+    return run
+
+
+def game_picture():
+    """The game window as an image, or None when another window is in front."""
+    import ctypes
+    from ctypes import wintypes
+    from PIL import ImageGrab
+    u = ctypes.windll.user32
+    u.GetForegroundWindow.restype = wintypes.HWND
+    hwnd = wintypes.HWND(u.GetForegroundWindow())
+    title = ctypes.create_unicode_buffer(256)
+    u.GetWindowTextW(hwnd, title, 256)
+    if title.value.strip() != "Star Citizen":
+        return None
+    r, p = wintypes.RECT(), wintypes.POINT(0, 0)
+    u.GetClientRect(hwnd, ctypes.byref(r)); u.ClientToScreen(hwnd, ctypes.byref(p))
+    if r.right < 640:
+        return None
+    return ImageGrab.grab(bbox=(p.x, p.y, p.x + r.right, p.y + r.bottom), all_screens=True)
+
+
+def watch(live, get_db, grab=None, ocr=None, once=False):
+    if grab is None:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        grab = game_picture
+    sig, rock, db, db_at = Steady(), Steady(), {}, 0
+    while True:
+        try:
+            if not (live.get("show") or {}).get("eyes", True):
+                live["eyes"] = "off"
+                sig, rock = Steady(), Steady()
+                if once:
+                    return
+                time.sleep(0.8)
+                continue
+            ocr = ocr or windows_ocr()
+            if time.time() - db_at > 600 or not db.get("mining"):
+                db, db_at = get_db(), time.time()
+            img = grab()
+            if img is None:
+                live["eyes"] = "game not in front"
+            else:
+                names, sigs = known(db, live.get("location") or [])
+                r, s = look(img, ocr, names, sigs)
+                live["eyes"] = "ok"
+                new = rock.put(r)
+                if new:
+                    live["rock"] = {**new, "at": int(time.time())}
+                new = sig.put(s)
+                if new:
+                    live["signal"] = {**new, "at": int(time.time())}
+        except Exception as e:
+            live["eyes"] = f"error: {type(e).__name__}: {e}"[:160]
+        if once:
+            return
+        time.sleep(0.8)

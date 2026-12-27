@@ -1,0 +1,31 @@
+:root{--bg:#12191b;--panel:#1a2427;--line:#2d3b3f;--text:#e8eeec;--dim:#9db0b1;--ore:#f2b441;--good:#6fd08c;--bad:#ff8a73;--cool:#7fc8dc;color-scheme:dark}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar{display:flex;gap:8px;align-items:center;max-width:1100px;margin:auto;padding:8px 16px}.brand{font-size:18px;white-space:nowrap}
+#fresh{flex:1;color:var(--dim);font-size:13px;line-height:1.25;min-width:0}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+.icon,.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;min-width:44px;padding:0 10px}
+.btn{padding:10px 16px}.btn.main{background:var(--ore);color:#1c1503;border-color:var(--ore);font-weight:650}
+nav{position:fixed;z-index:6;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-height:60px;min-width:0;background:none;border:0;border-top:3px solid transparent;color:var(--dim);font-size:13px;padding:4px 2px}
+nav button[aria-current]{color:var(--text);border-top-color:var(--ore);font-weight:650}
+:focus-visible{outline:2px solid var(--cool);outline-offset:2px}main{outline:0;max-width:1100px;margin:auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:4px 0 4px}h2{font-size:18px;margin:26px 0 8px}h3{font-size:16px;margin:16px 0 6px}p{margin:6px 0}
+.dim{color:var(--dim)}.small{font-size:14px}.num{font-variant-numeric:tabular-nums}.good{color:var(--good)}.bad{color:var(--bad)}.ore{color:var(--ore)}
+input,select{width:100%;min-height:46px;background:#0d1315;border:1px solid #4a5d61;border-radius:8px;padding:8px 12px}
+.search{font-size:18px;min-height:52px}label{display:block;font-size:14px;color:var(--dim)}label input,label select{margin-top:4px;color:var(--text);font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.chips button{background:none;border:1px solid var(--line);border-radius:22px;min-height:44px;padding:0 14px;color:var(--dim)}
+.chips button[aria-pressed=true]{border-color:var(--ore);color:var(--text)}
+.list{list-style:none;margin:0;padding:0}.list>li{border-bottom:1px solid var(--line)}
+.row{display:flex;width:100%;gap:12px;align-items:baseline;justify-content:space-between;background:none;border:0;padding:12px 0;text-align:left;min-height:48px}
+.row>span:first-child{min-width:0;overflow-wrap:anywhere}.row>.end{text-align:right;flex:none}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
+.facts div{background:var(--panel);padding:10px 12px}.facts b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.facts span{color:var(--dim);font-size:13px}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:12px 0;align-items:end}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}.box>:first-child{margin-top:0}
+.verdict{font-size:21px;font-weight:700}.meter{height:10px;background:#0d1315;border-radius:5px;overflow:hidden;margin:8px 0}.meter i{display:block;height:100%}
+.back{background:none;border:0;color:var(--cool);padding:8px 0;min-height:44px}
+details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:48px;cursor:pointer}details>div{padding:0 0 12px}
+.cols{display:grid;grid-template-columns:1fr;gap:0 40px}
+@media(min-width:900px){nav{position:static;border:0;background:none;max-width:1100px;margin:auto;padding:0 10px}nav button{flex:none;min-height:44px;padding:4px 14px;font-size:15px;border-top:0;border-bottom:3px solid transparent}nav button[aria-current]{border-bottom-color:var(--ore)}body{padding-bottom:40px}.cols{grid-template-columns:1fr 1fr}}

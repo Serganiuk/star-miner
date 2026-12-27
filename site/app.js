@@ -1,0 +1,259 @@
+'use strict';
+const T = {
+  uk: { rocks:'Камені', places:'Місця', calc:'Розрахунок', gear:'Техніка', live:'Гра', search:'Назва руди або сигнатура', all:'Усі', ship:'Корабель', ground:'ROC / техніка', hand:'Ручний',
+    back:'← Назад', refined:'перероблена', raw:'сира', noprice:'немає ціни', perscu:'за 1 SCU', sigfound:'Сигнатура', stones:'каменів у групі', nosig:'Такої сигнатури немає. Перевір число або введи назву руди.', none:'Нічого не знайдено.',
+    res:'Resistance', inst:'Instability', sig:'Сигнатура 1 каменю', dens:'Щільність, г/см³', tier:'Рідкість', how:'Чим копати', sellref:'Де продати перероблену', sellraw:'Де продати сиру', sellgem:'Де продати', where:'Де шукати', yield:'Де краще переробляти', inside:'Що всередині', share:'частка серед покладів', quality:'якість', more:'Показати ще', best:'Чим краще ламати', openCalc:'Порахувати цей камінь', volatile:'Нестабільна руда: може вибухнути під час перевезення.', old:'стара ціна', days:'дн. тому', today:'сьогодні', cluster:'каменів разом',
+    system:'Система', find:'Назва місця', orefilter:'Руда', any:'Будь-яка', mbase:'майнінгових баз',
+    crack:'Чи зламаю', worth:'Ціна каменю', refine:'Сира чи переробка', trip:'Рейс і команда', mass:'Маса, кг', vol:'SCU каменю або вантажу', instS:'Instability зі сканера', resS:'Resistance, %', shipL:'Корабель', heads:'Активних лазерів', laser:'Лазер', module:'Модуль', gadget:'Гаджет', no:'Немає',
+    yes:'Зламаєш', edge:'На межі', nope:'Не зламаєш', power:'Твоя потужність', need:'Потрібно', effres:'Resistance з обладнанням', effinst:'Instability з обладнанням', recs:'Найкраще для цього каменю', apply:'Поставити', model:'Приблизний розрахунок за формулою гравців. Числа вводь зі сканера без впливу лазера.', enter:'Введи масу, resistance та instability зі сканера.', norec:'Жодна комбінація на цьому кораблі не зламає камінь. Клич другий корабель або шукай менший.',
+    ore:'Руда', pct:'Частка, %', scuk:'SCU, якщо знаєш', addore:'Додати руду', total:'Разом', est:'Введи загальні SCU і частку кожної руди, або одразу SCU руди. З маси в кг точно порахувати SCU не можна.',
+    scu:'SCU сирої руди', yieldp:'Базовий вихід, %', station:'Станція переробки', bonus:'бонус', cost:'Вартість переробки', rawp:'Продати сирою', refp:'Після переробки', better:'Вигідніше', byraw:'продати сирою', byref:'переробити', gets:'Отримаєш SCU', yieldnote:'50 % є лише стартовим числом. Впиши вихід і вартість, які показує термінал переробки у грі.', methods:'Методи переробки (3 = найбільше)', my:'вихід', mc:'вартість', ms:'швидкість', rawnone:'сиру ніхто не купує',
+    income:'Дохід', costs:'Витрати', hours:'Години', people:'Гравців', net:'Чистий прибуток', perhour:'За годину', each:'Кожному',
+    lasers:'Лазери', modules:'Модулі', gadgets:'Гаджети', ships:'Кораблі й техніка', sizeL:'розмір', slots:'слотів', range:'Дальність', extract:'Видобуток', buy:'Де купити', nobuy:'Немає даних про продаж.', active:'активний', passive:'пасивний', uses:'використань', sec:'с', crew:'Екіпаж', orecap:'Руда, SCU', lasersN:'Лазери', fixed:'лазер не міняється', unk:'не підтверджено',
+    connect:'Підключити гру', liveintro:'Потрібен Windows-помічник, запущений на ПК з грою. Далі все саме: летиш, програма бачить сигнатуру й показує руду, скануєш камінь і бачиш склад, ціну та лазер.', get:'Завантажити помічника', waiting:'Помічник працює, чекаю на гру.', off:'Помічника не знайдено. Запусти його на цьому ПК і дозволь браузеру доступ до локальної мережі.', minon:'Режим майнінгу увімкнено', minoff:'Режим майнінгу вимкнено', loc:'Ти тут', noloc:'Для цієї локації немає даних про камені.', nolive:'Шукаю каміння. Коли на сканері з’явиться сигнатура, руда засвітиться тут сама.', stop:'Відключити', ahead:'Попереду', scanned:'Камінь відскановано', sellat:'Продати', value:'Ціна каменю', ago:'с тому', could:'Може бути', yourgear:'З твоїм обладнанням', eyeserr:'Не можу прочитати екран. Перевір, що гра у режимі Borderless і в Windows встановлено англійську мову.', notel:'Телеметрія гри зараз не підключена, але екран сканера читаю.', auth:'Гра не прийняла passphrase. Перезапусти помічника.',
+    updated:'Оновлено', nodata:'База ще порожня. Перше оновлення триває приблизно 10 хвилин.', loaderr:'Не вдалося завантажити базу. Перевір інтернет і натисни «Оновити».', patch:'гра', datafrom:'Камені й місця: дані версії', gearfrom:'Обладнання: дані версії', srcold:'Джерело зараз не відповідає, показано попередні дані.', refresh:'Оновити', settings:'Меню', sharebtn:'Поділитися програмою', install:'Встановити на пристрій', installhelp:'На iPhone та iPad: Поділитися → На початковий екран. На комп’ютері: значок встановлення в адресному рядку браузера.', force:'Запустити повне оновлення бази (власник)', copied:'Посилання скопійовано', credits:'Ціни: UEX (надсилають гравці). Камені, місця, обладнання: Star Citizen Wiki. Неофіційна програма фанатів.', sources:'Джерела й версії', auto:'База оновлюється сама двічі на день.' },
+  en: { rocks:'Rocks', places:'Places', calc:'Calculator', gear:'Gear', live:'Game', search:'Ore name or signature', all:'All', ship:'Ship', ground:'ROC / vehicle', hand:'Hand',
+    back:'← Back', refined:'refined', raw:'raw', noprice:'no price', perscu:'per 1 SCU', sigfound:'Signature', stones:'rocks in the group', nosig:'No match for this signature. Check the number or type an ore name.', none:'Nothing found.',
+    res:'Resistance', inst:'Instability', sig:'Signature of 1 rock', dens:'Density, g/cm³', tier:'Rarity', how:'Mined with', sellref:'Where to sell refined', sellraw:'Where to sell raw', sellgem:'Where to sell', where:'Where to find it', yield:'Best refineries', inside:'What is inside', share:'share of deposits', quality:'quality', more:'Show more', best:'Best way to break it', openCalc:'Calculate this rock', volatile:'Volatile ore: it can explode in transit.', old:'old price', days:'days ago', today:'today', cluster:'rocks together',
+    system:'System', find:'Place name', orefilter:'Ore', any:'Any', mbase:'mining bases',
+    crack:'Can I break it', worth:'Rock value', refine:'Raw or refined', trip:'Trip and crew', mass:'Mass, kg', vol:'SCU of the rock or cargo', instS:'Instability from scanner', resS:'Resistance, %', shipL:'Ship', heads:'Lasers in use', laser:'Laser', module:'Module', gadget:'Gadget', no:'None',
+    yes:'You can break it', edge:'Borderline', nope:'You cannot break it', power:'Your power', need:'Needed', effres:'Resistance with gear', effinst:'Instability with gear', recs:'Best for this rock', apply:'Use this', model:'An estimate from the player community formula. Enter scanner values without your laser’s effect.', enter:'Enter mass, resistance and instability from the scanner.', norec:'No loadout on this ship breaks this rock. Bring a second ship or find a smaller one.',
+    ore:'Ore', pct:'Share, %', scuk:'SCU, if known', addore:'Add ore', total:'Total', est:'Enter total SCU and the share of each ore, or the SCU of the ore itself. SCU cannot be worked out reliably from mass in kg.',
+    scu:'SCU of raw ore', yieldp:'Base yield, %', station:'Refinery', bonus:'bonus', cost:'Refining cost', rawp:'Sell raw', refp:'After refining', better:'Better', byraw:'sell raw', byref:'refine', gets:'SCU you get', yieldnote:'50% is only a starting number. Enter the yield and cost that the in-game refinery terminal shows.', methods:'Refining methods (3 = highest)', my:'yield', mc:'cost', ms:'speed', rawnone:'nobody buys it raw',
+    income:'Income', costs:'Costs', hours:'Hours', people:'Players', net:'Net profit', perhour:'Per hour', each:'Each player',
+    lasers:'Lasers', modules:'Modules', gadgets:'Gadgets', ships:'Ships and vehicles', sizeL:'size', slots:'slots', range:'Range', extract:'Extraction', buy:'Where to buy', nobuy:'No shop data.', active:'active', passive:'passive', uses:'uses', sec:'s', crew:'Crew', orecap:'Ore, SCU', lasersN:'Lasers', fixed:'laser cannot be swapped', unk:'not confirmed',
+    connect:'Connect the game', liveintro:'Needs the Windows helper running on the PC with the game. The rest is automatic: fly, and the app sees the signature and shows the ore; scan the rock to see its contents, price and laser.', get:'Download the helper', waiting:'The helper is running and waiting for the game.', off:'Helper not found. Start it on this PC and allow the browser to access the local network.', minon:'Mining mode is on', minoff:'Mining mode is off', loc:'You are here', noloc:'No rock data for this location.', nolive:'Looking for rocks. When a signature shows on the scanner, the ore lights up here by itself.', stop:'Disconnect', ahead:'Ahead', scanned:'Rock scanned', sellat:'Sell', value:'Rock value', ago:'s ago', could:'Could be', yourgear:'With your gear', eyeserr:'Cannot read the screen. Check that the game runs in Borderless mode and that English is installed in Windows.', notel:'Game telemetry is not connected, but the scanner screen is being read.', auth:'The game refused the passphrase. Restart the helper.',
+    updated:'Updated', nodata:'The database is still empty. The first update takes about 10 minutes.', loaderr:'Could not load the database. Check your connection and press Refresh.', patch:'game', datafrom:'Rocks and places: data from version', gearfrom:'Gear: data from version', srcold:'This source is not answering, showing earlier data.', refresh:'Refresh', settings:'Menu', sharebtn:'Share the app', install:'Install on this device', installhelp:'On iPhone and iPad: Share → Add to Home Screen. On a computer: the install icon in the browser address bar.', force:'Run a full database update (owner)', copied:'Link copied', credits:'Prices: UEX (sent by players). Rocks, places, gear: Star Citizen Wiki. Unofficial fan-made app.', sources:'Sources and versions', auto:'The database updates itself twice a day.' }
+};
+const MODS = { resistance:['Resistance'], laser_instability:['Instability'], optimal_charge_window_size:['Зелена зона','Green zone'], optimal_charge_rate:['Швидкість заряду','Charge rate'], all_charge_rates:['Усі швидкості заряду','All charge rates'], inert_materials:['Інертний матеріал','Inert material'], shatter_damage:['Шкода від вибуху','Shatter damage'], cluster_factor:['Кластер','Cluster'], overcharge_rate:['Перезаряд','Overcharge rate'], catastrophic_charge_rate:['Критичний заряд','Catastrophic charge'] };
+const TABS = ['rocks','places','calc','gear','live'];
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let lang = store.get('lang', (navigator.language || '').startsWith('en') ? 'en' : 'uk'), db = null, loadErr = false, installEvt = null, installHelp = false, message = '';
+let S = { tab:'rocks', q:'', method:'', ore:null, loc:null, locq:'', sys:'', locore:'', gear:'lasers', ct:'crack', all:{} };
+let C = Object.assign({ mass:'', res:'', inst:'', ship:'Prospector', heads:1, laser:'', mods:['','',''], gad:'', parts:[{k:'',pct:'',scu:''}], vscu:'', rk:'', rscu:'32', ry:'50', rt:'', rcost:'0', income:'', costs:'', hours:'', people:'1' }, store.get('calc', {}));
+let L = { on: store.get('live', false), data: null, wasMining: false, timer: 0 };
+const t = k => T[lang][k] || k, n0 = x => Math.round(x).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US'), n1 = x => Number(x).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US', { maximumFractionDigits: 1 });
+const val = x => { const v = parseFloat(String(x).replace(/\s/g, '').replace(',', '.')); return isFinite(v) ? v : 0; };
+const P = k => (db.prices.prices[k] || { raw:[], ref:[], yield:[] }), oreOf = k => db.mining.ores.find(o => o.k === k), term = id => db.prices.terminals[id] || { n:'?', s:'', p:'' };
+const oreName = k => (oreOf(k) || P(k)).name || k;
+const age = ts => ts ? Math.max(0, Math.floor((Date.now() / 1000 - ts) / 86400)) : 999, STALE = 45;
+const ranked = list => [...list].sort((a, b) => (age(a[2]) > STALE) - (age(b[2]) > STALE) || b[1] - a[1]);
+const best = k => { const p = P(k); return ranked(p.ref.length ? p.ref : p.raw)[0]; };
+const methodLabel = m => /fps|hand/i.test(m) ? t('hand') : /ground|vehicle/i.test(m) ? t('ground') : t('ship');
+const inMethod = (o, f) => !f || o.methods.some(m => methodLabel(m) === t(f));
+const facts = a => `<div class="facts">${a.filter(x => x[1] !== null && x[1] !== undefined && x[1] !== '').map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>`;
+const chips = (items, cur, act) => `<div class="chips">${items.map(([v, l]) => `<button data-act="${act}" data-v="${esc(v)}" aria-pressed="${v === cur}">${esc(l)}</button>`).join('')}</div>`;
+const pctRes = r => r === null || r === undefined ? null : n0(r * 100) + '%';
+
+function listMore(key, items, first) {
+  const open = S.all[key], show = open ? items : items.slice(0, first);
+  return `<ul class="list">${show.join('')}</ul>` + (!open && items.length > first ? `<button class="back" data-act="more" data-v="${esc(key)}">${t('more')} (${items.length - first})</button>` : '');
+}
+function sellList(key, list) {
+  return listMore(key, ranked(list).map(p => { const x = term(p[0]), d = age(p[2]);
+    return `<li class="row"><span>${esc(x.n)}<br><span class="dim small">${esc([x.p, x.s].filter(Boolean).join(', '))}</span></span><span class="end num"><b class="${d > STALE ? 'dim' : 'ore'}">${n0(p[1])}</b><br><span class="small ${d > STALE ? 'bad' : 'dim'}">${d > STALE ? t('old') + ', ' : ''}${d ? d + ' ' + t('days') : t('today')}</span></span></li>`; }), 6);
+}
+function vRocks() {
+  if (S.ore) return vOre(S.ore);
+  return `<label class="search-l"><span>${t('search')}</span><input class="search" id="q" type="search" autocomplete="off" value="${esc(S.q)}"></label>
+  ${chips([['', t('all')], ['ship', t('ship')], ['ground', t('ground')], ['hand', t('hand')]], S.method, 'method')}<div id="res">${rockResults()}</div>`;
+}
+function rockResults() {
+  const q = S.q.trim().toLowerCase();
+  if (/^\d[\d\s.,]*$/.test(q)) {
+    const pool = [...db.mining.rocks, ...db.mining.ores.map(o => ({ n: o.name, k: o.k, sig: o.sig }))], hits = Calc.bySignature(val(q.replace(/[.,]/g, '')), pool), seen = new Set();
+    const rows = hits.filter(h => { const r = pool[h.i], k = r.k + h.count; if (seen.has(k)) return false; seen.add(k); return true; });
+    return rows.length ? `<ul class="list">${rows.map(h => { const r = pool[h.i]; return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}"><span><b>${esc(r.n)}</b><br><span class="dim small">${h.count} × ${n0(r.sig)}</span></span><span class="end">${h.count} <span class="dim small">${t('stones')}</span></span></button></li>`; }).join('')}</ul>` : `<p>${t('nosig')}</p>`;
+  }
+  const list = db.mining.ores.filter(o => inMethod(o, S.method) && (!q || o.name.toLowerCase().includes(q))).map(o => [o, best(o.k)]).sort((a, b) => (b[1] ? b[1][1] : 0) - (a[1] ? a[1][1] : 0));
+  return list.length ? `<ul class="list">${list.map(([o, p]) => `<li><button class="row" data-act="ore" data-v="${esc(o.k)}"><span><b>${esc(o.name)}</b><br><span class="dim small">${esc([...new Set(o.methods.map(methodLabel))].join(', '))} · ${esc(o.systems.join(', '))}</span></span><span class="end num">${p ? `<b class="ore">${n0(p[1])}</b><br><span class="dim small">${P(o.k).raw.length ? t(P(o.k).ref.length ? 'refined' : 'raw') + ', ' : ''}${esc(term(p[0]).s)}</span>` : `<span class="dim small">${t('noprice')}</span>`}</span></button></li>`).join('')}</ul>` : `<p>${t('none')}</p>`;
+}
+function rocksWith(k) { return db.mining.rocks.map((r, i) => [r, i]).filter(([r]) => r.k === k || r.parts.some(p => p[0] === k)); }
+function placesFor(k) {
+  const out = [];
+  for (const l of db.mining.locations) for (const g of l.g) for (const [i, p] of g.r) { const r = db.mining.rocks[i]; if (r.k === k) out.push({ l, p, m: g.m, r }); }
+  const map = new Map();
+  for (const o of out) { const mb = /^mining base/i.test((o.l.n || '').replace(/^.*?:\s*/, '')), key = [mb ? 'MB' + o.l.p : o.l.id, o.m].join('|'); const e = map.get(key); if (!e) map.set(key, { ...o, mb, count: 1 }); else { e.p = Math.max(e.p || 0, o.p || 0); if (e.lastId !== o.l.id && o.l.id !== e.l.id) e.count++; e.lastId = o.l.id; } }
+  return [...map.values()].sort((a, b) => (b.p || 0) - (a.p || 0));
+}
+function rockBox(r) {
+  return `<div class="box"><h3>${esc(r.n)} ${r.sig ? `<span class="dim small num">${t('sigfound')} ${n0(r.sig)}${r.cl && r.cl[0] ? ` · ${r.cl[0]}–${r.cl[1]} ${t('cluster')}` : ''}</span>` : ''}</h3>${r.parts.map(p => `<p class="num"><b>${esc(p[1])}</b> ${n1(p[2] || 0)}–${n1(p[3] || 0)}%<br><span class="dim small">${p[4] ? `${t('quality')} ${p[4]}–${p[5]} · ` : ''}resistance ${pctRes(p[7]) ?? '?'} · instability ${p[6] ?? '?'}</span></p>`).join('')}</div>`;
+}
+function vOre(k) {
+  const o = oreOf(k) || { name: oreName(k), methods: [], systems: [], k }, p = P(k), locs = placesFor(k), rocks = rocksWith(k).filter(([r]) => r.k === k), top = best(k);
+  const seen = new Set(), uniq = rocks.filter(([r]) => { const s = JSON.stringify([r.sig, r.parts]); if (seen.has(s)) return false; seen.add(s); return true; });
+  const isShip = o.methods.some(m => methodLabel(m) === t('ship'));
+  return `<button class="back" data-act="back">${t('back')}</button><h1>${esc(o.name)}</h1>
+  ${top ? `<p><b class="ore num" style="font-size:22px">${n0(top[1])} aUEC</b> <span class="dim">${t('perscu')}, ${esc(term(top[0]).n)}, ${esc(term(top[0]).s)}</span></p>` : ''}
+  ${p.volatile ? `<p class="bad">${t('volatile')}</p>` : ''}
+  ${facts([[t('res'), pctRes(o.res)], [t('inst'), o.inst], [t('sig'), (o.sig || (rocks[0] && rocks[0][0].sig)) ? n0(o.sig || rocks[0][0].sig) : null], [t('tier'), o.tier && esc(o.tier)], [t('how'), esc([...new Set(o.methods.map(methodLabel))].join(', '))], [t('dens'), o.density]])}
+  ${isShip ? `<button class="btn main" data-act="calcore" data-v="${esc(k)}">${t('openCalc')}</button>` : ''}
+  <div class="cols"><section><h2>${p.raw.length ? t('sellref') : t('sellgem')}</h2>${p.ref.length ? sellList('ref' + k, p.ref) : `<p class="dim">${t('noprice')}</p>`}
+  ${p.raw.length ? `<h2>${t('sellraw')}</h2>${sellList('raw' + k, p.raw)}` : ''}
+  ${p.yield.length ? `<h2>${t('yield')}</h2>${listMore('y' + k, p.yield.map(y => `<li class="row"><span>${esc(term(y[0]).n)}<br><span class="dim small">${esc(term(y[0]).s)}</span></span><b class="end num ${y[1] >= 0 ? 'good' : 'bad'}">${y[1] > 0 ? '+' : ''}${y[1]}%</b></li>`), 5)}` : ''}</section>
+  <section><h2>${t('where')}</h2>${locs.length ? listMore('l' + k, locs.map(x => `<li><button class="row" data-act="loc" data-v="${esc(x.l.id)}"><span>${x.mb ? `${esc(x.l.p)}: ${x.count} ${t('mbase')}` : esc(x.l.n)}<br><span class="dim small">${esc([x.mb ? '' : x.l.p, x.l.s, x.m].filter(Boolean).join(', '))}</span></span><span class="end num">${x.p ? n1(x.p) + '%' : ''}<br><span class="dim small">${x.p ? t('share') : ''}</span></span></button></li>`), 8) : `<p class="dim">${t('none')}</p>`}
+  ${uniq.length ? `<h2>${t('inside')}</h2>${uniq.slice(0, S.all['r' + k] ? 99 : 2).map(([r]) => rockBox(r)).join('')}${uniq.length > 2 && !S.all['r' + k] ? `<button class="back" data-act="more" data-v="r${esc(k)}">${t('more')} (${uniq.length - 2})</button>` : ''}` : ''}</section></div>`;
+}
+function locDetail(l) {
+  return l.g.map(g => `<h2>${esc(g.m || '')}</h2><ul class="list">${[...g.r].sort((a, b) => (b[1] || 0) - (a[1] || 0)).map(([i, p]) => { const r = db.mining.rocks[i], b = best(r.k); return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}"><span><b>${esc(r.n)}</b><br><span class="dim small num">${r.sig ? t('sigfound') + ' ' + n0(r.sig) : ''}</span></span><span class="end num">${b ? `<b class="ore">${n0(b[1])}</b>` : ''}<br><span class="dim small">${p ? n1(p) + '% ' + t('share') : ''}</span></span></button></li>`; }).join('')}</ul>`).join('');
+}
+function vPlaces() {
+  if (S.loc) { const l = db.mining.locations.find(x => x.id === S.loc); if (l) return `<button class="back" data-act="back">${t('back')}</button><h1>${esc(l.n)}</h1><p class="dim">${esc([l.t, l.p, l.s].filter(Boolean).join(', '))}</p>${locDetail(l)}`; }
+  const sys = [...new Set(db.mining.locations.map(l => l.s))].filter(Boolean).sort();
+  return `${chips([['', t('all')], ...sys.map(s => [s, s])], S.sys, 'sys')}<div class="form"><label>${t('find')}<input id="locq" type="search" value="${esc(S.locq)}"></label><label>${t('orefilter')}<select id="locore"><option value="">${t('any')}</option>${oreOptions(S.locore)}</select></label></div><div id="res">${placeResults()}</div>`;
+}
+function placeResults() {
+  const q = S.locq.trim().toLowerCase();
+  const list = db.mining.locations.filter(l => (!S.sys || l.s === S.sys) && (!q || (l.n + ' ' + l.p).toLowerCase().includes(q)) && (!S.locore || l.g.some(g => g.r.some(([i]) => db.mining.rocks[i].k === S.locore))));
+  const share = l => S.locore ? Math.max(0, ...l.g.flatMap(g => g.r.filter(([i]) => db.mining.rocks[i].k === S.locore).map(r => r[1] || 0))) : 0;
+  const order = x => /planet/i.test(x.t) ? 0 : /moon/i.test(x.t) ? 1 : /asteroid|belt/i.test(x.t) && !/mining base/i.test(x.n) ? 2 : 3;
+  list.sort((a, b) => S.locore ? share(b) - share(a) : a.s.localeCompare(b.s) || order(a) - order(b) || (a.n || '').localeCompare(b.n || ''));
+  return list.length ? listMore('places', list.map(l => `<li><button class="row" data-act="loc" data-v="${esc(l.id)}"><span><b>${esc(l.n)}</b><br><span class="dim small">${esc([l.t, l.p, l.s].filter(Boolean).join(', '))}</span></span><span class="end num dim small">${S.locore ? n1(share(l)) + '%' : new Set(l.g.flatMap(g => g.r.map(r => db.mining.rocks[r[0]].k))).size}</span></button></li>`), 40) : `<p>${t('none')}</p>`;
+}
+const oreOptions = cur => [...db.mining.ores].sort((a, b) => a.name.localeCompare(b.name)).map(o => `<option value="${esc(o.k)}" ${o.k === cur ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
+const inp = (k, label, extra = '') => `<label>${label}<input data-c="${k}" inputmode="decimal" value="${esc(C[k])}" ${extra}></label>`;
+const sel = (k, label, opts, cur) => `<label>${label}<select data-c="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+const miners = () => db.ships.filter(s => s.type === 'ship');
+function rig() {
+  const ship = miners().find(s => s.name === C.ship) || miners()[0]; let lasers = db.gear.lasers.filter(l => l.size === ship.size);
+  if (ship.swap === false && ship.fixed) { const f = lasers.filter(l => l.n.includes(ship.fixed)); if (f.length) lasers = f; }
+  const laser = lasers.find(l => l.n === C.laser) || lasers[0], slots = laser ? Math.min(laser.slots, 3) : 0;
+  const mods = C.mods.slice(0, slots).map(m => db.gear.modules.find(x => x.n === m)).filter(Boolean);
+  return { ship, lasers, laser, slots, mods, heads: Math.min(Math.max(1, +C.heads || 1), ship.lasers), gad: db.gear.gadgets.find(g => g.n === C.gad) || null };
+}
+function vCalc() {
+  const body = { crack: cCrack, worth: cWorth, refine: cRefine, trip: cTrip }[S.ct]();
+  return chips([['crack', t('crack')], ['worth', t('worth')], ['refine', t('refine')], ['trip', t('trip')]], S.ct, 'ct') + body;
+}
+function cCrack() {
+  const r = rig(), opt = a => [['', t('no')], ...a.map(x => [x.n, x.n + (x.active ? ' (' + t('active') + ')' : '')])];
+  return `<div class="form">${inp('mass', t('mass'))}${inp('res', t('resS'))}${inp('inst', t('instS'))}</div><div class="form">${sel('ship', t('shipL'), miners().map(s => [s.name, s.maker + ' ' + s.name]), r.ship.name)}
+  ${r.ship.lasers > 1 ? sel('heads', t('heads'), [1, 2, 3].slice(0, r.ship.lasers).map(x => [x, x]), r.heads) : ''}${sel('laser', t('laser'), r.lasers.map(l => [l.n, l.n]), r.laser && r.laser.n)}
+  ${Array.from({ length: r.slots }, (_, i) => sel('mods.' + i, t('module') + ' ' + (i + 1), opt(db.gear.modules), C.mods[i])).join('')}${sel('gad', t('gadget'), opt(db.gear.gadgets), C.gad)}</div><div id="out">${outCrack()}</div>`;
+}
+let recs = [];
+function outCrack(verdict = true, advice = true) {
+  const rock = { mass: val(C.mass), res: val(C.res), inst: val(C.inst) }, r = rig();
+  if (!rock.mass || !r.laser) return `<p class="dim">${t('enter')}</p>`;
+  const x = Calc.breakRock(rock, Array(r.heads).fill({ laser: r.laser, modules: r.mods }), r.gad), c = x.ratio >= 1.1 ? 'good' : x.ratio >= 1 ? 'ore' : 'bad';
+  recs = Calc.recommend(rock, r.ship, r.heads, db.gear).filter(z => z.r.ratio >= 1).slice(0, 3);
+  return (verdict ? `<div class="box" aria-live="polite"><p class="verdict ${c}">${t(c === 'good' ? 'yes' : c === 'ore' ? 'edge' : 'nope')}, ${n0(x.ratio * 100)}%</p><div class="meter"><i style="width:${Math.min(100, x.ratio * 100)}%;background:var(--${c})"></i></div>
+  ${facts([[t('power'), n0(x.power)], [t('need'), n0(x.need)], [t('effres'), n1(x.res) + '%'], [t('effinst'), n1(x.inst)]])}</div>` : '') + (advice ? `<h2>${t('recs')}</h2>${recs.length ? recs.map((z, i) => `<div class="box"><p><b>${esc(z.laser.n)}</b> <span class="${z.r.ratio >= 1.1 ? 'good' : 'ore'} num">${n0(z.r.ratio * 100)}%</span></p><p class="dim">${esc([...z.mods.map(m => m.n), z.gad && z.gad.n].filter(Boolean).join(' + ') || t('no'))}<br><span class="small num">resistance ${n1(z.r.res)}% · instability ${n1(z.r.inst)}</span></p><button class="btn" data-act="apply" data-v="${i}">${t('apply')}</button></div>`).join('') : `<p>${t('norec')}</p>`}` : '') + `<p class="dim small">${t('model')}</p>`;
+}
+function cWorth() {
+  return `<div class="form">${inp('vscu', t('vol'))}</div>${C.parts.map((p, i) => `<div class="form"><label>${t('ore')}<select data-c="parts.${i}.k"><option value=""></option>${oreOptions(p.k)}</select></label><label>${t('pct')}<input inputmode="decimal" data-c="parts.${i}.pct" value="${esc(p.pct)}"></label><label>${t('scuk')}<input inputmode="decimal" data-c="parts.${i}.scu" value="${esc(p.scu)}"></label></div>`).join('')}<button class="btn" data-act="addpart">${t('addore')}</button><div id="out">${outWorth()}</div>`;
+}
+function outWorth() {
+  let raw = 0, ref = 0;
+  const rows = C.parts.filter(p => p.k).map(p => { const s = val(p.scu) || val(C.vscu) * val(p.pct) / 100, a = ranked(P(p.k).raw)[0], b = ranked(P(p.k).ref)[0]; raw += a ? s * a[1] : 0; ref += b ? s * b[1] : 0;
+    return `<li class="row"><span><b>${esc(oreName(p.k))}</b> <span class="num">${n1(s)} SCU</span><br><span class="dim small">${b ? esc(term(b[0]).n + ', ' + term(b[0]).s) : t('noprice')}</span></span><span class="end num">${b ? n0(s * b[1]) : '–'}<br><span class="dim small">${a ? t('raw') + ' ' + n0(s * a[1]) : ''}</span></span></li>`; });
+  return rows.length ? `<ul class="list">${rows.join('')}</ul>${facts([[t('total') + ', ' + t('refined') + ' 100%', n0(ref) + ' aUEC'], [t('total') + ', ' + t('raw'), n0(raw) + ' aUEC']])}<p class="dim small">${t('est')}</p>` : `<p class="dim">${t('est')}</p>`;
+}
+function cRefine() {
+  const ores = db.mining.ores.filter(o => P(o.k).yield.length && P(o.k).ref.length), k = ores.some(o => o.k === C.rk) ? C.rk : (ores[0] || {}).k; C.rk = k; if (!k) return `<p>${t('none')}</p>`;
+  const ys = P(k).yield; if (!ys.some(y => String(y[0]) === String(C.rt))) C.rt = String(ys[0][0]);
+  return `<div class="form">${sel('rk', t('ore'), ores.map(o => [o.k, o.name]).sort((a, b) => a[1].localeCompare(b[1])), k)}${inp('rscu', t('scu'))}${sel('rt', t('station'), ys.map(y => [y[0], `${term(y[0]).n} (${y[1] > 0 ? '+' : ''}${y[1]}%)`]), C.rt)}${inp('ry', t('yieldp'))}${inp('rcost', t('cost'))}</div><div id="out">${outRefine()}</div>
+  <h2>${t('methods')}</h2><ul class="list">${db.prices.methods.map(m => `<li class="row"><span>${esc(m.n)}</span><span class="end dim small num">${t('my')} ${m.y ?? '?'} · ${t('mc')} ${m.c ?? '?'} · ${t('ms')} ${m.s ?? '?'}</span></li>`).join('')}</ul>`;
+}
+function outRefine() {
+  const p = P(C.rk), a = ranked(p.raw)[0], b = ranked(p.ref)[0], y = p.yield.find(y => String(y[0]) === String(C.rt)); if (!b || !y) return '';
+  const r = Calc.refine({ scu: val(C.rscu), yield: val(C.ry), bonus: y[1], rawPrice: a ? a[1] : 0, refPrice: b[1], cost: val(C.rcost) });
+  return `<div class="box"><p class="verdict good">${t('better')}: ${t(r.diff > 0 ? 'byref' : 'byraw')}${a ? `, +${n0(Math.abs(r.diff))} aUEC` : ''}</p>${facts([[t('refp'), n0(r.refined)], [t('rawp'), a ? n0(r.raw) : t('rawnone')], [t('gets'), n1(r.out)]])}<p class="dim small">${t('refined')}: ${esc(term(b[0]).n)}, ${esc(term(b[0]).s)}${a ? `. ${t('raw')}: ${esc(term(a[0]).n)}, ${esc(term(a[0]).s)}` : ''}</p></div><p class="dim small">${t('yieldnote')}</p>`;
+}
+const cTrip = () => `<div class="form">${inp('income', t('income'))}${inp('costs', t('costs'))}${inp('hours', t('hours'))}${inp('people', t('people'))}</div><div id="out">${outTrip()}</div>`;
+function outTrip() { const r = Calc.trip({ income: val(C.income), costs: val(C.costs), hours: val(C.hours), people: val(C.people) || 1 }); return facts([[t('net'), n0(r.net)], [t('perhour'), val(C.hours) ? n0(r.perHour) : '–'], [t('each'), n0(r.each)]]); }
+const modText = m => Object.entries(m || {}).map(([k, v]) => `${esc((MODS[k] || [k.replace(/_/g, ' ')])[lang === 'en' ? 1 : 0] || (MODS[k] || [k])[0])} ${v > 0 ? '+' : ''}${n1(v)}%`).join(' · ');
+const shop = s => `<h3>${t('buy')}</h3>${s.length ? s.slice(0, 8).map(x => `<p class="row" style="padding:4px 0;min-height:0"><span>${esc(x[0])}</span><b class="end num">${n0(x[2])}</b></p>`).join('') : `<p class="dim">${t('nobuy')}</p>`}`;
+function vGear() {
+  const g = S.gear; let body;
+  if (g === 'ships') body = db.ships.map(s => `<div class="box"><h3>${esc(s.maker)} ${esc(s.name)}</h3>${facts([[t('crew'), s.crew], [t('orecap'), s.ore], [t('lasersN'), `${s.lasers} × S${s.size}`]])}${s.swap === false ? `<p class="dim small">${t('fixed')}: ${esc(s.fixed)}</p>` : ''}</div>`).join('');
+  else if (g === 'lasers') body = db.gear.lasers.map(l => `<details><summary><b>${esc(l.n)}</b> <span class="dim">S${l.size}</span> <span class="num ore">${n1(l.max)}</span><br><span class="dim small">${modText(l.mod)}</span></summary><div>${facts([[lang === 'uk' ? 'Потужність' : 'Power', `${n1(l.min)}–${n1(l.max)}`], [t('extract'), l.ext && n0(l.ext)], [t('range'), l.opt && `${l.opt}–${l.rng} m`], [t('slots'), l.slots]])}${shop(l.shops)}</div></details>`).join('');
+  else body = db.gear[g].map(m => `<details><summary><b>${esc(m.n)}</b> ${g === 'modules' ? `<span class="dim">${t(m.active ? 'active' : 'passive')}</span>` : ''}<br><span class="dim small">${[m.power ? `${lang === 'uk' ? 'Потужність' : 'Power'} ${m.power > 0 ? '+' : ''}${n1(m.power * 100)}%` : '', modText(m.mod)].filter(Boolean).join(' · ')}</span></summary><div>${m.active ? `<p>${m.uses ?? '?'} ${t('uses')}, ${m.sec ?? '?'} ${t('sec')}</p>` : ''}${shop(m.shops)}</div></details>`).join('');
+  return chips(['lasers', 'modules', 'gadgets', 'ships'].map(x => [x, t(x)]), g, 'gear') + body;
+}
+const local = () => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+const repo = () => { const m = location.hostname.match(/^([\w-]+)\.github\.io$/); return m ? `https://github.com/${m[1]}/${location.pathname.split('/')[1]}` : null; };
+function liveLoc(d) { for (const n of [...(d.location || [])].reverse()) { const q = n.toLowerCase().replace(/[^a-zа-яіїє0-9]/gi, ''), l = db.mining.locations.find(l => (l.n || '').toLowerCase().replace(/[^a-z0-9]/g, '') === q); if (l) return l; } return null; }
+// switches from the PC app; everything is on when there is no app
+const on = k => !(L.on && L.data && L.data.show) || L.data.show[k] !== false;
+const fresh = (x, sec) => x && Date.now() / 1000 - x.at < sec ? x : null;
+function liveShip(d) { const v = (d.vehicle || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return miners().find(s => v.includes(s.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))); }
+function syncShip(d) {
+  const ship = liveShip(d); if (!ship) return;
+  if (C.ship !== ship.name) { C.ship = ship.name; C.laser = ''; }
+  const l = db.gear.lasers.find(l => l.size === ship.size && (d.gear || []).some(g => g.toLowerCase().includes(l.n.toLowerCase()))); if (l) C.laser = l.n;
+}
+const sellLine = k => { const b = best(k); if (!on('price') && !on('sell')) return ''; return b ? `${on('price') ? `<b class="ore num">${n0(b[1])}</b> ` : ''}${on('sell') ? `<span class="dim small">${esc(term(b[0]).n)}, ${esc(term(b[0]).s)}</span>` : ''}` : `<span class="dim">${t('noprice')}</span>`; };
+function signalBox(s) {
+  return `<div class="box" aria-live="polite"><p class="dim">${t(s.ores.length > 1 ? 'could' : 'ahead')} · ${t('sigfound')} <span class="num">${n0(s.sig)}</span></p>${s.ores.map(o => `<button class="row" data-act="ore" data-v="${esc(o.k)}"><span><span class="verdict">${esc(oreName(o.k))}</span><br><span class="dim">${o.count} ${t('stones')}</span></span><span class="end">${sellLine(o.k)}</span></button>`).join('')}</div>`;
+}
+function rockLive(r) {
+  C.mass = String(r.mass); C.res = String(r.res); C.inst = String(r.inst ?? ''); if (r.scu) C.vscu = String(r.scu);
+  if (r.parts.length) C.parts = r.parts.map(p => ({ k: p.k, pct: String(p.pct), scu: '' })); store.set('calc', C);
+  let sum = 0; const rows = r.parts.map(p => { const b = best(p.k), v = r.scu && b ? r.scu * p.pct / 100 * b[1] : 0; sum += v; return `<li><button class="row" data-act="ore" data-v="${esc(p.k)}"><span><b>${esc(oreName(p.k))}</b> <span class="num">${n1(p.pct)}%</span>${v && on('price') ? `<br><span class="num good">≈ ${n0(v)} aUEC</span>` : ''}</span><span class="end">${sellLine(p.k)}</span></button></li>`; });
+  const nums = on('numbers') ? [[t('mass'), n0(r.mass)], [t('res'), n1(r.res) + '%'], [t('inst'), r.inst === null ? '?' : n1(r.inst)], ['SCU', r.scu && n1(r.scu)]] : [], cells = [...nums, ...(on('price') && sum ? [[t('value') + ', ' + t('refined') + ' 100%', n0(sum) + ' aUEC']] : [])];
+  return `<p class="good">${t('scanned')}</p>${cells.length ? facts(cells) : ''}
+  ${rows.length && on('inside') ? `<h2>${t('inside')}</h2><ul class="list">${rows.join('')}</ul>` : ''}${on('crack') ? `<h2>${t('yourgear')}: ${esc(rig().ship.name)}, ${esc((rig().laser || {}).n)}</h2>` : ''}${on('crack') || on('advice') ? outCrack(on('crack'), on('advice')) : ''}`;
+}
+function vLive() {
+  const d = L.data; if (!L.on) return `<h1>${t('connect')}</h1><p>${t('liveintro')}</p><p><button class="btn main" data-act="connect">${t('connect')}</button></p>${repo() ? `<p><a class="ore" href="${repo()}/releases/download/helper/StarMinerHelper.exe">${t('get')}</a></p>` : ''}`;
+  const stop = local() ? '' : `<button class="back" data-act="disconnect">${t('stop')}</button>`;
+  if (!d) return `<p>${t('off')}</p>${stop}`;
+  const rock = fresh(d.rock, 180), sig = on('signal') ? fresh(d.signal, 120) : null, l = liveLoc(d), eyesErr = /^error/.test(d.eyes || '');
+  if (!d.connected && !rock && !sig) return `<p>${t(d.note === 'OFF' ? 'notel' : /UNAUTH|EXHAUSTED/.test(d.note) ? 'auth' : 'waiting')}</p>${eyesErr ? `<p class="bad">${t('eyeserr')}</p>` : ''}${stop}`;
+  syncShip(d);
+  const newer = rock && (!sig || rock.at >= sig.at);
+  return `${on('where') ? `<p class="dim">${d.connected ? `${t('loc')}: <b>${esc((d.location || []).join(' › ') || '–')}</b>${d.vehicle ? ` · ${esc(d.vehicle)}` : ''} · <span class="${d.mining ? 'good' : ''}">${t(d.mining ? 'minon' : 'minoff')}</span>` : t('notel')}</p>` : ''}
+  ${eyesErr ? `<p class="bad">${t('eyeserr')}</p>` : ''}${newer ? rockLive(rock) : sig ? signalBox(sig) : `<div class="box"><p>${t('nolive')}</p></div>`}${newer || !on('near') ? '' : l ? locDetail(l) : `<p class="dim">${t('noloc')}</p>`}${stop}`;
+}
+function vMenu() {
+  const s = db ? db.sources : {}, line = (k, label) => s[k] ? `<p>${label} <b>${esc(s[k].version || '?')}</b>${s[k].at ? `, ${new Date(s[k].at).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US')}` : ''}${s[k].ok ? '' : `<br><span class="bad">${t('srcold')}</span>`}</p>` : '';
+  return `<button class="back" data-act="back">${t('back')}</button><h1>${t('settings')}</h1><p><button class="btn main" data-act="share">${t('sharebtn')}</button></p><p><button class="btn" data-act="install">${t('install')}</button></p>${installHelp ? `<p>${t('installhelp')}</p>` : ''}${message ? `<p class="good" role="status">${esc(message)}</p>` : ''}
+  <h2>${t('sources')}</h2><p>${t('auto')}</p>${line('prices', lang === 'uk' ? 'Ціни: версія гри' : 'Prices: game version')}${line('mining', t('datafrom'))}${line('gear', t('gearfrom'))}${repo() ? `<p><a class="ore" href="${repo()}/actions/workflows/update.yml">${t('force')}</a></p>` : ''}<p class="dim small">${t('credits')}</p>`;
+}
+const ready = () => db && db.prices && db.mining && db.gear;
+function draw(keep) {
+  if (TABS.includes(S.tab) && S.tab !== 'live' && !on(S.tab)) Object.assign(S, { tab: 'live', ore: null, loc: null });
+  document.documentElement.lang = lang; const act = document.activeElement, id = act && (act.id || act.dataset?.c), y = scrollY;
+  $('#tabs').innerHTML = TABS.filter(x => x === 'live' || on(x)).map(x => `<button data-act="tab" data-v="${x}" ${S.tab === x ? 'aria-current="page"' : ''}>${t(x)}</button>`).join('');
+  $('#lang').textContent = lang === 'uk' ? 'EN' : 'УКР'; $('#refresh').textContent = '↻'; $('#refresh').setAttribute('aria-label', t('refresh')); $('#menu').textContent = '☰'; $('#menu').setAttribute('aria-label', t('settings'));
+  $('#fresh').textContent = db && db.updated ? `${t('updated')} ${new Date(db.updated).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}${db.game ? `, ${t('patch')} ${db.game}` : ''}` : '';
+  $('#view').innerHTML = S.tab === 'menu' ? vMenu() : !ready() ? `<p>${t(loadErr ? 'loaderr' : 'nodata')}</p>` : { rocks: vRocks, places: vPlaces, calc: vCalc, gear: vGear, live: vLive }[S.tab]();
+  if (keep) { scrollTo(0, y); if (id) { const e = document.getElementById(id) || document.querySelector(`[data-c="${id}"]`); if (e) e.focus(); } } else scrollTo(0, 0);
+}
+function push() { history.pushState({ ...S, all: {} }, ''); }
+function go(o) { Object.assign(S, o); push(); draw(); }
+function setC(path, v) { const p = path.split('.'); let o = C; while (p.length > 1) o = o[p.shift()]; o[p[0]] = v; store.set('calc', C); }
+async function load() { try { const r = await fetch('data/db.json', { cache: 'no-cache' }); if (!r.ok) throw 0; db = await r.json(); loadErr = false; } catch { loadErr = !db; } draw(true); }
+async function poll() {
+  clearTimeout(L.timer); if (!L.on) return; const before = JSON.stringify(L.data);
+  try { const r = await fetch(local() ? '/live' : 'http://127.0.0.1:8787/live', { signal: AbortSignal.timeout(4000) }); L.data = await r.json(); } catch { L.data = null; }
+  if (L.data && L.data.lang && L.data.lang !== L.lang) { L.lang = lang = L.data.lang; store.set('lang', lang); draw(true); }
+  const show = JSON.stringify(L.data && L.data.show); if (show !== L.show) { L.show = show; draw(true); }
+  const d = L.data, m = !!(d && d.mining), typing = document.activeElement && document.activeElement.matches('input,select');
+  const news = d ? [fresh(d.signal, 120) && 's' + d.signal.at, fresh(d.rock, 180) && 'r' + d.rock.at].filter(Boolean).join() : '';
+  const wake = on('auto') && ready() && !typing && ((m && !L.wasMining) || (news && news !== L.news && news.split(',').some(x => !(L.news || '').includes(x))));
+  if (wake && S.tab !== 'live') go({ tab: 'live', ore: null, loc: null });
+  else if (S.tab === 'live' && !typing) { const strip = o => JSON.stringify(o, (k, v) => k === 'eyes' && v !== 'ok' && !/^error/.test(v) ? 'x' : v), a = d && strip({ ...d, at: 0 }), b = before !== 'null' && strip({ ...JSON.parse(before), at: 0 }); if (a !== b || news !== L.news) draw(!wake); }
+  L.news = news;
+  L.wasMining = m; L.timer = setTimeout(poll, 1500);
+}
+const ACT = { tab: v => go({ tab: v, ore: null, loc: null }), ore: v => go({ tab: 'rocks', ore: v }), loc: v => go({ tab: 'places', loc: v }), back: () => history.state && history.state.root ? go({ tab: 'rocks', ore: null, loc: null }) : history.back(),
+  more: v => { S.all[v] = 1; draw(true); }, method: v => { S.method = v; draw(true); }, sys: v => { S.sys = v; draw(true); }, ct: v => { S.ct = v; draw(true); }, gear: v => { S.gear = v; draw(true); },
+  calcore: v => { const o = oreOf(v); C.res = o.res === null ? '' : String(Math.max(0, Math.round(o.res * 100))); C.inst = String(o.inst ?? ''); C.parts = [{ k: v, pct: '', scu: '' }]; C.rk = v; store.set('calc', C); go({ tab: 'calc', ct: 'crack', ore: null }); },
+  apply: v => { const z = recs[v]; C.laser = z.laser.n; C.mods = [0, 1, 2].map(i => z.mods[i] ? z.mods[i].n : ''); C.gad = z.gad ? z.gad.n : ''; store.set('calc', C); draw(true); }, addpart: () => { C.parts.push({ k: '', pct: '', scu: '' }); draw(true); },
+  connect: () => { L.on = true; store.set('live', true); draw(); poll(); }, disconnect: () => { L.on = false; L.data = null; store.set('live', false); draw(); },
+  share: async () => { const url = (L.data && L.data.site) || location.origin + location.pathname; try { if (navigator.share) await navigator.share({ title: 'Star Miner', url }); else { await navigator.clipboard.writeText(url); message = t('copied'); draw(true); } } catch (e) { if (e.name !== 'AbortError') { message = url; draw(true); } } },
+  install: () => { if (installEvt) { installEvt.prompt(); installEvt = null; } else { installHelp = true; draw(true); } } };
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](b.dataset.v); });
+document.addEventListener('input', e => {
+  const x = e.target; if (x.id === 'q') { S.q = x.value; $('#res').innerHTML = rockResults(); } else if (x.id === 'locq') { S.locq = x.value; $('#res').innerHTML = placeResults(); }
+  else if (x.dataset.c && x.tagName === 'INPUT') { setC(x.dataset.c, x.value); const o = $('#out'); if (o) { clearTimeout(S.deb); S.deb = setTimeout(() => { if ($('#out')) $('#out').innerHTML = { crack: outCrack, worth: outWorth, refine: outRefine, trip: outTrip }[S.ct](); }, 150); } }
+});
+document.addEventListener('change', e => { const x = e.target; if (x.id === 'locore') { S.locore = x.value; draw(true); } else if (x.dataset.c && x.tagName === 'SELECT') { setC(x.dataset.c, x.value); draw(true); } });
+$('#lang').onclick = () => { lang = lang === 'uk' ? 'en' : 'uk'; store.set('lang', lang); draw(true); }; $('#refresh').onclick = load; $('#menu').onclick = () => { message = ''; go({ tab: 'menu' }); };
+addEventListener('popstate', e => { if (e.state) { const { deb, ...s } = e.state; Object.assign(S, s); draw(); } }); addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+if (local()) { L.on = true; S.tab = 'live'; }
+history.replaceState({ ...S, root: true }, ''); draw(); load().then(poll); setInterval(load, 30 * 60e3);
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
