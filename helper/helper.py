@@ -28,7 +28,7 @@ OPTIONS = (
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 live = {"helper": 1, "build": BUILD, "check": None, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
-        "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "mined": 0, "volatile": None, "fits": {}, "eyes": "starting",
+        "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "mined": 0, "volatile": None, "hold": None, "fits": {}, "eyes": "starting",
         "show": {k: True for k in KEYS}, "lang": None}
 
 
@@ -430,7 +430,7 @@ def window(cfg, address):
     check = tk.Button(foot, text="Знімок для налаштування", image=pics["small"], compound="center", bg=CARD, fg=FG, activebackground=CARD, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 10),
                       command=lambda: live.update(check="wait"))
     check.pack(anchor="w")
-    hint = text("Якщо сканер читається неправильно: натисни, повернись у гру з увімкненим майнінгом. За 5 секунд на робочому столі з'являться два файли StarMiner-check.", 9, DIM, foot); hint.pack(anchor="w", pady=(4, 12))
+    hint = text("Якщо сканер читається неправильно: натисни, повернись у гру з увімкненим майнінгом. За 5 секунд на робочому столі з'явиться папка StarMiner-check.", 9, DIM, foot); hint.pack(anchor="w", pady=(4, 12))
     text("© 2026 Serganiuk. Усі права захищено.\nНеофіційна програма фанатів Star Citizen.", 9, DIM, foot).pack(anchor="w")
 
     look.dark_title(root)
@@ -459,7 +459,7 @@ def window(cfg, address):
         go = bool(u["new"]) and not u["busy"] and u["text"] not in ("again", "failed", "full")
         upd.config(text=f"Оновити до версії {u['new']}" if go else said, image=pics["new" if go else "quiet"], fg="#0c1f12" if go else DIM)
         c = live.get("check")
-        check.config(text="Повернись у гру…" if c in ("wait", "now") else "Готово: файли на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
+        check.config(text="Повернись у гру…" if c in ("wait", "now") else "Готово: папка на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
         eye, on, pad = live["eyes"], live["show"], time.time() - Web.seen < 6
         state = ((live["connected"], "З'єднання з грою вимкнено" if not on["telemetry"] else "Не та passphrase: скопіюй її з гри ще раз" if live.get("bad_pass") else "Гра підключена" if live["connected"] else "Чекаю на гру"),
                  (eye == "ok" and on["eyes"], "Читання екрана вимкнено" if not on["eyes"] else "Бачу екран гри" if eye == "ok" else "Не можу читати екран: " + eye[7:80] if eye.startswith("error") else "Екран читаю, коли гра попереду"),

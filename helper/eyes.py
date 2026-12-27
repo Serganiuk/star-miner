@@ -3,12 +3,16 @@ Looks only at the Star Citizen window while it is in front. Pictures stay in mem
 import difflib, re, sys, time
 
 FIX = str.maketrans("OoQDSsBIl|iZz", "0000558111122")
+LEVELS = ("easy", "medium", "hard", "challenging", "extreme", "impossible")  # the game's own verdict
 LABELS = {"mass": "mass", "res": "resistance", "inst": "instability"}
 
 
 def number(tok):
     """'9,000' -> 9000, '44O.65' -> 440.65, 'S,120kg' -> 5120; None when it is not a number."""
-    t = re.sub(r"(?i)(kg|scu|%)$", "", tok.strip().strip(":;()[]<>"))
+    tok = tok.strip().strip(":;()[]<>")
+    if re.fullmatch(r"[OoQD0]{1,2}%|[OoQD08][.,][OoQD0]{2}", tok) and not tok.startswith("8"):
+        return 0.0  # the game's zero has a dot inside
+    t = re.sub(r"(?i)(kg|scu|%)$", "", tok)
     if not t or sum(c.isdigit() for c in t) * 2 < len(re.sub(r"[.,]", "", t)):
         return None
     t = t.translate(FIX)
@@ -54,29 +58,79 @@ def own_panels(words):
     return [w for i, w in enumerate(words) if i not in drop]
 
 
-def read_cargo(words, ores):
-    """The CARGO list: {'total': 25.54, 'ores': {key: SCU}}, or None unless the lines add up to the total in the heading."""
-    head = next((w for w in words if like(w[0], "cargo", .8)), None)
+def cargo_lines(words, ores):
+    """The CARGO list as written: {'total', 'cap', 'lines': [{'k', 'scu', 'q'}]} or None."""
+    head = next((w for w in words if like(w[0], "cargo", .72)), None)
     if not head:
         return None
     x, y, h = head[1], head[2], head[4]
     near = [w for w in words if -5 * h < w[1] - x < 26 * h and -.8 * h < w[2] - y < 30 * h]
-    total, lines, ore = None, 0, {}
+    total, cap, lines = None, None, []
     names = {k: re.sub(r"[^a-z]", "", v.lower()) for k, v in ores.items()}
+    clean = bare
     for row in rows(near):
-        nums = [n for n in (number(p) for w in row for p in re.split(r"/", w[0]) if p) if n is not None]
+        toks = [(w, p) for w in row for p in re.split(r"/", w[0]) if p]
+        nums = [n for n in (number(re.sub(r"(?i)scu.*$", "", p)) for _, p in toks) if n is not None]
         if any(w is head for w in row):
-            total = nums[0] if nums else None
+            total, cap = nums[0] if nums else None, nums[1] if len(nums) > 1 else None
             continue
-        if not nums or not any(re.search(r"(?i)[s5][c(]u$", w[0]) for w in row) or total is None:
+        if not nums or not any(re.search(r"(?i)[s5$][c(¢][u0]", w[0]) for w in row):
             continue
-        lines += nums[0]
-        r, k = max(((difflib.SequenceMatcher(None, re.sub(r"[^a-z]", "", re.sub(r"(?i)[(\[{]?(ore|raw)[)\]}\W]*$", "", w[0]).lower()), n).ratio(), k) for w in row if len(w[0]) >= 3 for k, n in names.items()), default=(0, None))
-        if r >= .8:
-            ore[k] = round(ore.get(k, 0) + nums[0], 2)
-    if total is None or not 0 <= total < 5000 or abs(lines - total) > max(.1, total * .02):
+        r, k = max(((difflib.SequenceMatcher(None, c, n).ratio(), k) for w in row for c in {clean(w[0]), clean(re.sub(r"(?i)^.*?scu", "", w[0]))} if len(c) >= 3 and c != "scu" for k, n in names.items()), default=(0, None))
+        if any(like(w[0], "inert", .72) or like(w[0], "materials", .72) for w in row):
+            k, r = "inert", 1
+        q = [int(w[0]) for w in row if re.fullmatch(r"\d{2,3}", w[0]) and w[1] - x > 8 * h]
+        lines.append({"k": k if r >= .66 else None, "scu": nums[0], "q": q[-1] if q else None})
+    return {"total": total, "cap": cap, "lines": lines} if total is not None and 0 <= total < 5000 else None
+
+
+def add_up(c):
+    """{'total', 'ores'} when the lines agree with the total in the heading, otherwise None."""
+    if not c or any(l["k"] is None for l in c["lines"]) or abs(sum(l["scu"] for l in c["lines"]) - c["total"]) > max(.1, c["total"] * .02):
         return None
-    return {"total": total, "ores": ore}
+    ore = {}
+    for l in c["lines"]:
+        if l["k"] != "inert":
+            ore[l["k"]] = round(ore.get(l["k"], 0) + l["scu"], 2)
+    return {"total": c["total"], "ores": ore}
+
+
+def read_cargo(words, ores):
+    return add_up(cargo_lines(words, ores))
+
+
+class Hold:
+    """Votes over the last looks at the CARGO list; a line is known by its quality number."""
+    def __init__(self, span=30):
+        self.span, self.looks = span, []
+
+    def put(self, c, now):
+        if c:
+            self.looks.append((now, c))
+        self.looks = [x for x in self.looks if now - x[0] < self.span]
+        totals = [x[1]["total"] for x in self.looks]
+        total = next((t for t in reversed(totals) if totals.count(t) >= 2), None)
+        if not c or total is None:
+            return None
+        same = [x[1] for x in self.looks if x[1]["total"] == total]
+        most = lambda v: max(v, key=v.count) if v else None
+        by = {}
+        for one in same:
+            count = {}
+            for l in one["lines"]:
+                if l["scu"] <= total + .02:
+                    count[l["scu"]] = count.get(l["scu"], 0) + 1
+                    by.setdefault((l["scu"], count[l["scu"]]), []).append(l)
+        lines, left = [], total + .3
+        for (scu, _), v in sorted(by.items(), key=lambda x: -len(x[1])):
+            k = most([l["k"] for l in v if l["k"]])
+            if len(v) >= 2 and k and scu <= left:
+                left -= scu
+                lines.append({"k": k, "scu": scu, "q": most([l["q"] for l in v if l["q"]])})
+        for l, v in zip(lines, add_to([l["scu"] for l in lines], total, 2.2)):
+            l["scu"] = v
+        lines.sort(key=lambda l: (l["k"] == "inert", -l["scu"]))
+        return {"total": total, "cap": most([o["cap"] for o in same if o["cap"]]), "lines": lines}
 
 
 def label_boxes(words):
@@ -87,10 +141,59 @@ def right_of(row, i):
     """numbers next to the word i, joining '12 540'"""
     out, reach = [], row[i][1] + row[i][3]
     for w in row[i + 1:]:
-        if w[1] - reach > 14 * max(w[4], row[i][4]):  # a star between the label and the number is only a dot
+        if w[1] - reach > 24 * max(w[4], row[i][4]):  # a star between the label and the number is only a dot
             break
         out.append(w); reach = w[1] + w[3]
     return out
+
+
+def bare(t):
+    """'LINDINIUM(ORE)' -> 'lindinium', 'RAWICE' -> 'ice', '(ORE)' -> ''"""
+    t = t.lower().strip()
+    if re.fullmatch(r"\W*(ore|raw|one|0re)\W*", t):
+        return ""
+    if len(t) > 5:
+        t = re.sub(r"[(\[{]?(ore|raw|one)[)\]}\W]*$", "", t)
+    return re.sub(r"^raw(?=[a-z]{3})", "", re.sub(r"[^a-z]", "", t))
+
+
+def add_to(vals, target, dear=None):
+    """The game's dotted zero looks like 8 or 6. The lines must add up to the target, so the fewest such digits
+    are changed to make that true; when it cannot be done, the values stay as they were read."""
+    def forms(v):
+        t = f"{v:.2f}"
+        out = {round(v * 100): 0}
+        cost = {"80": 1, "68": 1.2, "60": 1.3, "08": 1.7, "86": 2, "06": 2.6}
+        def put(u, k):
+            if not (u[0] == "0" and u[1] != "."):
+                x = round(float(u) * 100)
+                out[x] = min(k, out.get(x, 99))
+        spots = [i for i, c in enumerate(t) if c in "860"]
+        for i in spots:
+            for c in "860":
+                if c == t[i]:
+                    continue
+                u, one = t[:i] + c + t[i + 1:], cost[t[i] + c]
+                put(u, one)
+                for k in spots:
+                    if k > i:
+                        for g in "860":
+                            if g != t[k]:
+                                put(u[:k] + g + u[k + 1:], one + cost[t[k] + g])
+        return out
+    goal = round(target * 100)
+    if not vals or len(vals) > 9 or abs(sum(vals) - target) <= .03:
+        return vals
+    best = {0: (0, ())}  # sum in hundredths -> (changes, values)
+    for v in vals:
+        new = {}
+        for a, (c, way) in best.items():
+            for x, k in forms(v).items():
+                if a + x <= goal + 3 and (a + x not in new or new[a + x][0] > c + k):
+                    new[a + x] = (c + k, way + (x,))
+        best = dict(sorted(new.items(), key=lambda z: z[1][0])[:4000])
+    fit = min(((c, abs(a - goal), way) for a, (c, way) in best.items() if abs(a - goal) <= 2), default=None)
+    return [x / 100 for x in fit[2]] if fit and fit[0] <= (dear or len(vals) * 1.6) else vals
 
 
 def read_panel(words, ores):
@@ -110,7 +213,10 @@ def read_panel(words, ores):
     if "mass" not in got or "res" not in got:
         return None
     names = {k: re.sub(r"[^a-z]", "", v.lower()) for k, v in ores.items()}
-    scu = None
+    scu, lines = None, []
+    top = [(max((difflib.SequenceMatcher(None, bare(w[0]), n).ratio() for w in row if len(bare(w[0])) >= 3), default=0), k) for row in rs[:max(min(used), 1)] for k, n in names.items()]
+    title = max(top, default=(0, None)); title = title[1] if title[0] >= .8 else None
+    hard = next((w for r in rs for x in r for w in LEVELS if like(x[0], w, .84)), None)
     for ri, row in enumerate(rs):
         text = " ".join(w[0] for w in row)
         if scu is None and re.search(r"(?i)\bscu\b", text):
@@ -124,15 +230,21 @@ def read_panel(words, ores):
             pct = number(m[1]) if m else None
         if pct is None or not 0 < pct <= 100:
             continue
-        cand = [(difflib.SequenceMatcher(None, re.sub(r"[^a-z]", "", w[0].lower()), n).ratio(), k) for w in row if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 3 for k, n in names.items()]
+        cand = [(difflib.SequenceMatcher(None, bare(w[0]), n).ratio(), k) for w in row if len(bare(w[0])) >= 3 for k, n in names.items()]
         r, k = max(cand, default=(0, None))
-        if r >= 0.8:
+        near = [number(w[0]) for w in row if re.fullmatch(r"\d{2,4}", w[0])]
+        if r < 0.8 and title and not any(like(w[0], "inert", .7) or like(w[0], "materials", .7) for w in row) and max((difflib.SequenceMatcher(None, bare(w[0]), names[title]).ratio() for w in row if len(bare(w[0])) >= 4), default=0) >= .42 and r < .62:
+            r, k = 1, title  # smeared letters, but it looks like the ore in the heading
+        if r >= 0.62:
             parts[k] = round(parts.get(k, 0) + pct, 2)
+            lines.append({"k": k, "pct": pct, "q": int(near[-1]) if near and near[-1] <= 1000 else None})
+        elif any(like(w[0], "inert") or like(w[0], "materials") for w in row):
+            lines.append({"k": "inert", "pct": pct, "q": None})
     if not (1 <= got["mass"] <= 5e6 and 0 <= got["res"] <= 100) or sum(parts.values()) > 101.5:
         return None
     if got["res"] == 0 and got.get("inst", 0) == 0 and not parts:
         return None  # the game shows zeros while the scan is still running
-    return {"mass": got["mass"], "res": got["res"], "inst": got.get("inst"), "scu": scu,
+    return {"mass": got["mass"], "res": got["res"], "inst": got.get("inst"), "scu": scu, "hard": hard, "title": title, "lines": lines,
             "parts": [{"k": k, "pct": p} for k, p in sorted(parts.items(), key=lambda x: -x[1])]}
 
 
@@ -141,6 +253,8 @@ def read_signature(words, sigs):
     best = None
     for w in words:
         t = w[0].strip()
+        m = re.search(r"(?<![\d.,])(\d{1,3})[.,](\d{3})$|(?<![\d.,])(\d{4,6})$", t)  # '6,800' also with the pin of the label stuck to it
+        t = (m[1] + "," + m[2] if m[1] else m[3]) if m else t
         n = number(t)
         if n is None or n != int(n) or not 1000 <= n <= 200000 or re.search(r"(?i)%|kg|scu|[.]", t):
             continue
@@ -210,8 +324,10 @@ def read_names(words, ores):
                 continue
             h, x, y = w[4], w[1] + w[3] / 2, w[2] + w[4] / 2
             ds = sorted((abs(d[2] - y) * 2 + abs(d[1] - x), d[0]) for d in near if abs(d[2] - y) < 4 * h and abs(d[1] - x) < 12 * h)
+            if any(o[0].rstrip().endswith("%") and 0 < w[1] - o[1] < 20 * h for o in row):
+                continue  # a line of the scan panel
             by = [o for o in row if o is not w and w[1] - o[1] - o[3] < 4 * h and o[1] - w[1] - w[3] < 4 * h]
-            tag = tag or any(o[1] > w[1] and re.fullmatch(r"(?i)\W*(ore|raw|0re)\W*", o[0]) for o in by)
+            tag = tag or any(re.fullmatch(r"(?i)\W*(ore|raw|0re)\W*", o[0]) for o in by)
             if not ds and not tag and (len(t) < 6 or len(by) > 1):
                 continue  # a short word, or one inside a sentence such as the chat
             m = ds[0][1] if ds else None
@@ -254,12 +370,26 @@ def known(db, place):
     names = {o["k"]: o["name"] for o in ores}
     norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
     here = {norm(p) for p in place}
-    idx = {r[0] for l in m.get("locations") or [] if norm(l["n"]) in here for g in l["g"] for r in g["r"]}
+    places = m.get("locations") or []
+    idx = {r[0] for l in places if norm(l["n"]) in here for g in l["g"] for r in g["r"]}
+    if not idx:  # the exact place is not known: only what occurs in this star system
+        here = {re.sub(r"system$", "", h) for h in here}
+        idx = {r[0] for l in places if norm(l["s"]) in here for g in l["g"] for r in g["r"]}
     pick = [rocks[i] for i in idx] if idx else rocks
     sigs = {(r["k"], r["sig"], max((r.get("cl") or [1, 1])[1] or 1, 8)) for r in pick if r.get("sig")}
     if not idx:
         sigs |= {(o["k"], o["sig"], 8) for o in ores if o.get("sig") and o["k"] not in {r["k"] for r in rocks}}
     return names, sorted(sigs)
+
+
+def here_ores(db, place):
+    """Every ore that can be inside a rock of this place, or of this star system; empty when unknown."""
+    m = db.get("mining") or {}
+    norm = lambda s: re.sub(r"system$", "", re.sub(r"[^a-z0-9]", "", (s or "").lower()))
+    here = {norm(p) for p in place}
+    rocks = m.get("rocks") or []
+    idx = {r[0] for l in m.get("locations") or [] if norm(l["n"]) in here or norm(l["s"]) in here for g in l["g"] for r in g["r"]}
+    return {rocks[i]["k"] for i in idx}
 
 
 def crop_words(ocr, img, box, scale):
@@ -269,10 +399,10 @@ def crop_words(ocr, img, box, scale):
     return [(t, x / scale + box[0], y / scale + box[1], w / scale, h / scale) for t, x, y, w, h in ocr(part)]
 
 
-def plain(img):
+def plain(img, cut=(35, 1)):
     from PIL import ImageChops, ImageOps
     r, g, b = img.convert("RGB").split()
-    return ImageOps.invert(ImageOps.autocontrast(ImageChops.lighter(ImageChops.lighter(r, g), b), cutoff=(35, 1)))
+    return ImageOps.invert(ImageOps.autocontrast(ImageChops.lighter(ImageChops.lighter(r, g), b), cutoff=cut))
 
 
 def pink(img):
@@ -290,6 +420,61 @@ def aim(img, ocr, n):
     x0, y0, x1, y1 = (int(v) for v in (W / 2 - half, H * .3, W / 2 + half, H * .82))
     part = way(img.crop((x0, y0, x1, y1)))
     return [(t, x + x0, y + y0, w, h) for t, x, y, w, h in crop_words(ocr, part, (0, 0, *part.size), 3)]
+
+
+def zone(img, ocr, box, scale, n):
+    """A part of the mining screen, measured from the middle in screen heights, so wide monitors work the same."""
+    W, H = img.size
+    part = img.crop(tuple(int(v) for v in (max(0, W / 2 + box[0] * H), box[1] * H, min(W, W / 2 + box[2] * H), box[3] * H)))
+    x0, y0 = max(0, int(W / 2 + box[0] * H)), int(box[1] * H)
+    if n % 3:
+        part = plain(part, (35, 1) if n % 3 == 1 else (60, .5))
+    return [(t, x + x0, y + y0, w, h) for t, x, y, w, h in crop_words(ocr, part, (0, 0, *part.size), scale)]
+
+
+RIGHT = (.24, .42, .58, .92)  # SCAN RESULTS, COMPOSITION and CARGO
+LOW = (.2, .72, .56, .92)     # CARGO alone, enlarged more
+TAG = (-.2, .3, .2, .5)       # the signature under the compass
+
+
+class Vote:
+    """The panel moves with the ship, so single digits are misread now and then: the last looks vote."""
+    def __init__(self, span=14):
+        self.span, self.looks, self.shown = span, [], None
+
+    def put(self, r, now):
+        if r:
+            self.looks.append((now, r))
+        self.looks = [x for x in self.looks if now - x[0] < self.span]
+        masses = [x[1]["mass"] for x in self.looks]
+        mass = next((m for m in reversed(masses) if masses.count(m) >= 2), None)
+        if not r or mass is None:
+            return None
+        same = [x[1] for x in self.looks if x[1]["mass"] == mass]
+        most = lambda vals: max(vals, key=vals.count) if vals else None
+        out = {"mass": mass, **{k: most([s[k] for s in same if s.get(k) is not None]) for k in ("res", "inst", "scu", "hard", "title")}}
+        lines = {}  # each line is known by its percentage; seen twice, it counts
+        for one in same:
+            count = {}
+            for l in one["lines"]:
+                count[l["pct"]] = count.get(l["pct"], 0) + 1
+                lines.setdefault((l["pct"], count[l["pct"]]), []).append(l)
+        good = sorted(((len(v), pct, v) for (pct, _), v in lines.items() if len(v) >= 2), key=lambda x: -x[0])
+        out["lines"], total = [], 0
+        for n, pct, v in good:
+            if total + pct <= 101.5:
+                total += pct
+                out["lines"].append({"k": most([l["k"] for l in v]), "pct": pct, "q": most([l["q"] for l in v if l["q"] is not None])})
+        if any(l["k"] == "inert" for l in out["lines"]):
+            for l, v in zip(out["lines"], add_to([l["pct"] for l in out["lines"]], 100)):
+                l["pct"] = v
+        out["lines"].sort(key=lambda l: (l["k"] == "inert", -l["pct"]))
+        parts = {}
+        for l in out["lines"]:
+            if l["k"] != "inert":
+                parts[l["k"]] = round(parts.get(l["k"], 0) + l["pct"], 2)
+        out["parts"] = [{"k": k, "pct": p} for k, p in sorted(parts.items(), key=lambda x: -x[1])]
+        return out
 
 
 def tiles(img):
@@ -382,6 +567,8 @@ def save_check(img, ocr, live, folder=None):
     import json, os
     home = os.path.expanduser("~")
     folder = folder or next((p for p in (os.path.join(home, "OneDrive", "Desktop"), os.path.join(home, "Desktop")) if os.path.isdir(p)), home)
+    folder = os.path.join(folder, "StarMiner-check")
+    os.makedirs(folder, exist_ok=True)
     img.convert("RGB").save(os.path.join(folder, "StarMiner-check.png"))
     import io
     b = io.BytesIO()
@@ -389,7 +576,7 @@ def save_check(img, ocr, live, folder=None):
     last_check["jpg"] = b.getvalue()
     W, H = img.size
     text = [f"{img.size}", json.dumps({k: v for k, v in live.items() if k not in ("show", "site")}, ensure_ascii=False)]
-    for name, words in [*((f"aim {i}", aim(img, ocr, i)) for i in range(3)), ("whole", crop_words(ocr, img, (0, 0, W, H), 1.5)), *((f"part {i}", w) for i, w in enumerate(small_print(img, ocr)))]:
+    for name, words in [*((f"aim {i}", aim(img, ocr, i)) for i in range(3)), *((f"scan {i}", zone(img, ocr, RIGHT, 3, i)) for i in range(2)), *((f"tag {i}", zone(img, ocr, TAG, 4, i)) for i in range(2)), ("whole", crop_words(ocr, img, (0, 0, W, H), 1.5)), *((f"part {i}", w) for i, w in enumerate(small_print(img, ocr)))]:
         text += [f"== {name}"] + [" | ".join(w[0] for w in row) + f"   @{int(row[0][1])},{int(row[0][2])}" for row in rows(words)]
     with open(os.path.join(folder, "StarMiner-check.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(text))
@@ -400,15 +587,15 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
-    hold = Steady()
-    rock, fit, db, db_at = Steady(), Steady(), {}, 0
+    hold = Hold()
+    rock, fit, db, db_at = Vote(), Steady(), {}, 0
     deep = front = turn = 0
-    labels, marks = Tally(span=20), Tally(span=12)
+    labels, marks = Tally(span=40), Tally(span=12)
     while True:
         try:
             if not (live.get("show") or {}).get("eyes", True):
                 live["eyes"] = "off"
-                rock, live["contacts"] = Steady(), []
+                rock, live["contacts"] = Vote(), []
                 if once:
                     return
                 time.sleep(0.8)
@@ -430,16 +617,26 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                         live["check"] = "fail"
                 names, sigs = known(db, live.get("location") or [])
                 seen = []
-                r, s = look(img, ocr, names, sigs, seen)
+                side = zone(img, ocr, RIGHT, 3, turn % 3)  # two looks of three with dark letters on white
+                tag = zone(img, ocr, TAG, 4, turn // 2)
+                r, s = read_panel(side, names), read_signature(tag, sigs)
+                if not r and turn % 3 == 0:  # other screens and layouts: search the whole picture now and then
+                    r, s2 = look(img, ocr, names, sigs, seen)
+                    s = s or s2
+                low = zone(img, ocr, LOW, 4.5, turn % 3) if turn % 2 else side
+                full = hold.put(cargo_lines(low, names), time.time())
+                if full:
+                    live["hold"] = {**full, "at": int(time.time())}
+                    sure = add_up(full)
+                    if sure:
+                        mined(sure)
+                seen += side + tag
                 if live.get("mining") or r:  # these names only mean something on the mining screen
                     gear = {k: [x["n"] for x in (db.get("gear") or {}).get(k) or []] for k in ("lasers", "modules")}
                     got = read_loadout(seen, gear)
                     if time.time() >= deep:  # every 5 seconds, at once when mining mode starts
                         deep = time.time() + 5
                         small = small_print(img, ocr)
-                        full = hold.put(next((c for c in (read_cargo(w, names) for w in [*small, seen]) if c), None))
-                        if full:
-                            mined(full)
                         tries = [x for x in [got, *(read_loadout(w, gear) for w in small)] if x]
                         slots = {x["n"]: x.get("slots") or 0 for x in (db.get("gear") or {}).get("lasers") or []}
                         most = max((slots.get(l, 0) for x in tries for l in x["lasers"]), default=0) or 3  # more modules than the laser holds: misread
@@ -459,18 +656,21 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 else:
                     fit, deep = Steady(), 0
                 live["eyes"] = "ok"
-                new = rock.put(r)
-                if new:
-                    live["rock"] = {**new, "at": int(time.time())}
                 now = time.time()
+                new = rock.put(r, now)
+                if new:
+                    was = live.get("rock") or {}
+                    live["rock"] = {**new, "at": was["at"] if was.get("mass") == new["mass"] and now - was.get("seen", 0) < 60 else int(now), "seen": int(now)}
                 if not r:
                     extra, mid = piece(img, ocr, turn), aim(img, ocr, turn); turn += 1
                     seen += mid  # so that the iPad shows what was read there
-                    s = s or read_signature(extra, sigs)
+                    s = s or read_signature(mid, sigs) or read_signature(extra, sigs)
                     if s:
                         marks.add(s["sig"], s, now)
                     found = {}
-                    for k, m in read_names(seen[:-len(mid)] if mid else seen, names) + read_names(mid, names) + read_names(extra, names):
+                    local = here_ores(db, live.get("location") or [])
+                    near_by = {k: v for k, v in names.items() if not local or k in local}
+                    for k, m in read_names(seen[:-len(mid)] if mid else seen, near_by) + read_names(mid, near_by) + read_names(extra, near_by):
                         if k not in found or found[k] is None:
                             found[k] = m
                     for k, m in found.items():
@@ -485,4 +685,4 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
             live["eyes"] = f"error: {type(e).__name__}: {e}"[:160]
         if once:
             return
-        time.sleep(0.8)
+        time.sleep(0.6)

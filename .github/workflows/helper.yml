@@ -68,6 +68,9 @@ jobs:
         run: |
           cp -r dist/StarMiner run && cd run   # the copies in dist stay untouched
           ./python/python.exe -s -E app/helper.py --selftest
+      - name: Read a drawn copy of the real mining screen with the Windows reader
+        continue-on-error: true
+        run: ./run/python/python.exe -s -E -X utf8 tests/hud.py run
       - name: Start the program, check that it answers, and photograph its window
         run: |
           cmd //c "run\Star Miner.cmd"; sleep 12

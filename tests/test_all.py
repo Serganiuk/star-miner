@@ -131,7 +131,7 @@ assert b"false" in req("127.0.0.1","/show",{"X-Star-Miner":"1"})[2]
 threading.Timer(.4,lambda:helper.front.update(done=__import__("time").time()+1)).start();assert b"true" in req("127.0.0.1","/show",{"X-Star-Miner":"1"})[2]
 print("window and switches OK")
 
-eyes.save_check(shot(P),ocr,{"mode":"MINING","show":{}},t);x=open(t+"/StarMiner-check.txt").read();assert "RESISTANCE" in x and os.path.getsize(t+"/StarMiner-check.png")>1000
+eyes.save_check(shot(P),ocr,{"mode":"MINING","show":{}},t);x=open(t+"/StarMiner-check/StarMiner-check.txt").read();assert "RESISTANCE" in x and os.path.getsize(t+"/StarMiner-check/StarMiner-check.png")>1000
 import socket as sk
 helper.PORT=port;assert helper.already_running();s0=sk.socket();s0.bind(("127.0.0.1",0));helper.PORT=s0.getsockname()[1];assert not helper.already_running()
 print("home use OK")
@@ -175,6 +175,17 @@ B.playing(1150);assert len(B.data["sessions"])==1;B.playing(1300);assert len(B.d
 assert ledger.Ledger(t0_).data["sessions"][0]["ores"]=={"gold":6}
 Z=ledger.Fuse();assert Z.hold({"iron":1},0.1) is None;a=Z.hold({"quantainium":3},100);assert a["until"]==1000 and not a["exact"]
 Z.clock(["21:30","12:00"],110);assert not Z.state["exact"];Z.clock(["21:22","12:00"],118);assert Z.state["exact"] and abs(Z.state["until"]-1400)<=1;assert Z.hold({"iron":1},200) is None
+# the panel exactly as the game wrote it on 27 December 2026
+S2=lambda *a:[(t,x,y,int(len(t)*7.5),12) for x,y,t in a]
+LN=S2((0,0,"LINDINIUM"),(80,0,"(ORE)"),(0,20,"MASS:"),(200,20,"16782"),(0,40,"RESISTANCE:"),(210,40,"50%"),(0,60,"INSTABILITY:"),(200,60,"219.74"),(90,80,"(IMPOSSIBLE"),(0,100,"COMPOSITION"),(170,100,"16.42"),(210,100,"SCU"),(0,140,"15.06%"),(70,140,"LINpEMUM"),(150,140,"(ORE)"),(200,140,"585"),(0,160,"32.98%"),(70,160,"Linonaun"),(150,160,"(ORE)"),(200,160,"505"),(0,180,"6.08%"),(70,180,"TUNGSTEN"),(150,180,"(ORE)"),(0,200,"44.82%"),(70,200,"INERT"),(130,200,"MATERIALS"))
+RT={**RB,"tungsten":"Tungsten"};vv=eyes.Vote();vv.put(eyes.read_panel(LN,RT),1);z=vv.put(eyes.read_panel(LN,RT),2)
+assert (z["mass"],z["hard"],z["title"],z["scu"])==(16782,"impossible","lindinium",16.42) and [l["k"] for l in z["lines"]]==["lindinium","lindinium","tungsten","inert"] and abs(sum(l["pct"] for l in z["lines"])-100)<.04,z
+ICE=S2((0,0,"RAW"),(40,0,"ICE"),(0,20,"MASS:"),(210,20,"2248"),(0,40,"RESISTANCE:"),(230,40,"O%"),(0,60,"INSTABILITY:"),(220,60,"O.OO"),(90,80,"EASY"),(0,140,"11.51%"),(70,140,"RAW"),(100,140,"ICE"),(0,160,"38.50%"),(70,160,"RAW"),(100,160,"ICE"),(0,180,"49.97%"),(70,180,"INERT"))
+z=eyes.read_panel(ICE,RT);assert (z["mass"],z["res"],z["inst"],z["hard"],z["title"])==(2248,0,0,"easy","ice") and z["parts"]==[{"k":"ice","pct":50.01}],z
+hh=eyes.Hold();c={"total":25.54,"cap":48.0,"lines":[{"k":k,"scu":v,"q":None} for k,v in (("bexalite",13.56),("inert",6.86),("bexalite",1.29),("bexalite",1.54),("iron",.93),("gold",.88),("gold",.48))]}
+hh.put(c,1);z=eyes.add_up(hh.put(c,2));assert z["total"]==25.54 and z["ores"]["bexalite"]==16.39,z
+assert {k["k"] for k in d["mining"]["ores"]} and "stileron" not in eyes.here_ores(D2,["Nyx System"]) and [k for k,_,_ in eyes.known(D2,["Nyx System"])[1]].count("stileron")==0
+assert eyes.read_signature([("9 6,800",0,0,50,12)],eyes.known(D2,["Nyx System"])[1])["ores"]==[{"k":"lindinium","count":2}]
 print("ore names on screen OK")
 
 import updater,hashlib,http.server,functools
