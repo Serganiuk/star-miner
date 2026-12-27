@@ -45,5 +45,5 @@ for n in (192, 512): full.resize((n, n), Image.LANCZOS).save(os.path.join(SITE, 
 m = Image.new("L", (N, N)); ImageDraw.Draw(m).rounded_rectangle((16, 16, N - 17, N - 17), 210, fill=255); m = m.filter(ImageFilter.GaussianBlur(1.5))
 im = im.convert("RGBA"); im.putalpha(m)
 edge = Image.new("RGBA", (N, N)); ImageDraw.Draw(edge).rounded_rectangle((22, 22, N - 23, N - 23), 204, outline=(255, 190, 90, 230), width=14); im = Image.alpha_composite(im, edge)
-im.resize((256, 256), Image.LANCZOS).save(os.path.join(ROOT, "helper", "star-miner.ico"), sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+im.resize((256, 256), Image.LANCZOS).save(os.path.join(ROOT, "helper", "star-miner.ico"), sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)], bitmap_format="bmp")
 im.resize((256, 256), Image.LANCZOS).save(os.path.join(ROOT, "docs", "icon.png"))

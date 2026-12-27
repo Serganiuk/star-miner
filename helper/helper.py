@@ -341,7 +341,7 @@ def window(cfg, address):
     root.title("Star Miner"); root.configure(bg=BG, padx=22, pady=20); root.resizable(False, False); root.geometry("+40+8")
     pic = lambda png: tk.PhotoImage(data=png)
     root.pics = pics = {"on": pic(look.switch(big, True)), "off": pic(look.switch(big, False)), "main": pic(look.plate(330 * big, 52 * big, "#7ff0ff", "#22b5ea", BG)),
-                        "quiet": pic(look.plate(330 * big, 38 * big, SEL, SEL, BG)), "new": pic(look.plate(330 * big, 38 * big, "#6df0b4", "#33c98a", BG)), "small": pic(look.plate(230 * big, 36 * big, SEL, SEL, CARD))}
+                        "quiet": pic(look.plate(330 * big, 38 * big, SEL, SEL, BG)), "new": pic(look.plate(330 * big, 38 * big, "#6df0b4", "#33c98a", BG)), "tape": pic(look.stripes(330 * big, 10 * big)), "small": pic(look.plate(230 * big, 36 * big, SEL, SEL, CARD))}
     left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=CARD, padx=24, pady=18)
     left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(26, 0), fill="y")
     text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=parent.cget("bg"), fg=fg, font=("Segoe UI", size), justify="left", wraplength=int(330 * big))
@@ -367,6 +367,7 @@ def window(cfg, address):
         job = (lambda: updater.run(Web.site_url, HERE, RUNTIME, lambda: os._exit(0))) if updater.state["new"] else (lambda: updater.check(Web.site_url, BUILD))
         threading.Thread(target=job, daemon=True).start()
     upd.config(command=press)
+    tk.Label(left, image=pics["tape"], bg=BG, bd=0).pack(anchor="w", pady=(0, 10))
     lights = [text("") for _ in range(3)]
     for l in lights:
         l.pack(anchor="w")

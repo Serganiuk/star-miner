@@ -41,3 +41,13 @@ def dark_title(root):
         ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.windll.user32.GetParent(root.winfo_id()), 20, ctypes.byref(yes), 4)
     except Exception:
         pass
+
+
+def stripes(w, h):
+    """Yellow and black, like the tape around a work site."""
+    from PIL import Image, ImageDraw
+    w, h, k = int(w), int(h), 4
+    im = Image.new("RGB", (w * k, h * k), _rgb("#ffb020")); d = ImageDraw.Draw(im); s = h * k
+    for x in range(-2 * s, w * k + s, 3 * s):
+        d.polygon([(x, s), (x + s, 0), (x + 2.5 * s, 0), (x + 1.5 * s, s)], fill=_rgb("#14141c"))
+    return _png(im.resize((w, h), Image.LANCZOS))

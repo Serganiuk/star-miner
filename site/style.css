@@ -78,3 +78,8 @@ table{background:#1a1e4a;border-radius:18px;overflow:hidden}tr:last-child>*{bord
 .methods{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px}.methods button{background:#1a1e4a;border:2px solid transparent;border-radius:18px;padding:12px 14px;text-align:left;display:grid;gap:3px}.methods button[aria-pressed=true]{border-color:var(--key);background:#1b3063}.methods i{font-style:normal;font-weight:700;color:var(--good);margin-right:6px}
 .list>li.first{background:linear-gradient(110deg,#143f63,#1a1e4a)}
 .facts b span{font-size:inherit;color:inherit}.facts b .ore{color:var(--ore)}.facts b{line-height:1.2}
+/* work-site tape: under the header, on the scanner card and around the countdown */
+:root{--tape:repeating-linear-gradient(-45deg,#ffb020 0 12px,#14141c 12px 24px)}
+header::after{content:"";display:block;height:6px;background:var(--tape)}
+.seek,.ahead,.stage{position:relative}.box.seek,.box.ahead{padding-top:28px;overflow:hidden}.box.seek::before,.box.ahead::before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:var(--tape)}
+#fuse{border:8px solid transparent;background:linear-gradient(120deg,#3a2605,#6b4506) padding-box,var(--tape) border-box}#fuse.hot{background:linear-gradient(120deg,#7a0f2b,#c2263f) padding-box,var(--tape) border-box}
