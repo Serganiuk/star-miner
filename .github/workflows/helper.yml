@@ -47,7 +47,7 @@ jobs:
             $s = Get-AuthenticodeSignature "dist/StarMiner/python/$f"; "$f $($s.Status) $($s.SignerCertificate.Subject)"
             if ($s.Status -ne 'Valid') { throw "$f is not signed" }
           }
-          (cd dist && Compress-Archive -Path StarMiner -DestinationPath StarMiner.zip) 
+          Compress-Archive -Path dist/StarMiner -DestinationPath dist/StarMiner.zip
           Compress-Archive -Path dist/StarMiner/app/* -DestinationPath dist/app.zip
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
           if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
@@ -57,6 +57,8 @@ jobs:
           $x = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
           try { [IO.File]::WriteAllText("$t\probe.txt", $x) } catch { 'probe blocked at once' }
           & $mp -Scan -ScanType 3 -File $t -DisableRemediation | Out-Host; "probe scan exit code $LASTEXITCODE (2 = caught)"
+          # what was wrong with the earlier single-file build (for information only)
+          try { Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/helper/StarMinerHelper.exe" -OutFile "$t\old.exe"; & $mp -Scan -ScanType 3 -File "$t\old.exe" -DisableRemediation | Out-Host; "old exe scan exit code $LASTEXITCODE" } catch { "old exe: $_" }
           & $mp -Scan -ScanType 3 -File (Resolve-Path dist/StarMiner).Path -DisableRemediation | Out-Host; $a = $LASTEXITCODE
           & $mp -Scan -ScanType 3 -File (Resolve-Path dist/StarMiner.zip).Path -DisableRemediation | Out-Host; $b = $LASTEXITCODE
           "package scan exit codes: folder $a, zip $b (0 = clean)"
