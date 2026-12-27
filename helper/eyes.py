@@ -133,6 +133,57 @@ def read_loadout(words, gear):
     return out if out["modules"] or out["lasers"] else None
 
 
+def distances(words):
+    """'15.2 km', '15.2km', '800m' -> (metres, x, y, h)"""
+    out = []
+    for row in rows(words):
+        for i, w in enumerate(row):
+            t = w[0].lower().replace("krn", "km").replace("krm", "km").strip("()[]<>:;|")
+            unit = row[i + 1][0].lower().replace("krn", "km").strip("()[]<>:;|.") if i + 1 < len(row) else ""
+            m = re.fullmatch(r"([\dolis.,]+)(km|m)", t)
+            n, u = (number(m[1]), m[2]) if m else (number(t), unit if unit in ("km", "m") else None)
+            if n is not None and u:
+                out.append((n * (1000 if u == "km" else 1), w[1], w[2] + w[4] / 2, w[4]))
+    return out
+
+
+def read_names(words, ores):
+    """Ore names written in the view next to a distance: [(key, metres or None)]. Nearest first."""
+    near, out = distances(words), {}
+    same = lambda s: re.sub(r"[^a-z]", "", re.sub(r"[l1|]", "i", s.lower()))
+    names = {k: same(v) for k, v in ores.items()}
+    for row in rows(words):
+        for w in row:
+            t = same(w[0])
+            if len(t) < 3:
+                continue
+            r, k = max(((difflib.SequenceMatcher(None, t, n).ratio(), k) for k, n in names.items()), default=(0, None))
+            if r < (0.86 if len(names.get(k, "")) >= 6 else 1):
+                continue
+            h, x, y = w[4], w[1] + w[3] / 2, w[2] + w[4] / 2
+            ds = sorted((abs(d[2] - y) * 2 + abs(d[1] - x), d[0]) for d in near if abs(d[2] - y) < 4 * h and abs(d[1] - x) < 12 * h)
+            if not ds and (len(t) < 6 or len(row) > 3):
+                continue  # a short word, or one inside a sentence such as the chat
+            m = ds[0][1] if ds else None
+            if k not in out or (m is not None and (out[k] is None or m < out[k])):
+                out[k] = m
+    return sorted(out.items(), key=lambda x: (x[1] is None, x[1] or 0))
+
+
+class Tally:
+    """Things seen at least twice within some seconds; forgets what is no longer on the screen."""
+    def __init__(self, need=2, span=15):
+        self.need, self.span, self.hits, self.info = need, span, {}, {}
+
+    def add(self, key, info, now):
+        self.hits.setdefault(key, []).append(now); self.info[key] = info
+
+    def now(self, now):
+        self.hits = {k: [t for t in v if now - t < self.span] for k, v in self.hits.items()}
+        self.hits = {k: v for k, v in self.hits.items() if v}
+        return [(k, self.info[k], v[-1]) for k, v in self.hits.items() if len(v) >= self.need]
+
+
 class Steady:
     """Lets a value through only after it was read the same way twice."""
     def __init__(self):
@@ -168,6 +219,13 @@ def crop_words(ocr, img, box, scale):
     return [(t, x / scale + box[0], y / scale + box[1], w / scale, h / scale) for t, x, y, w, h in ocr(part)]
 
 
+def piece(img, ocr, n):
+    """One enlarged quarter of the picture; the quarters take turns, so small labels are read too."""
+    W, H = img.size
+    x, y = (0, .45)[n % 2], (0, .45)[n // 2 % 2]
+    return crop_words(ocr, img, (int(W * x), int(H * y), int(W * (x + .55)), int(H * (y + .55))), 2)
+
+
 def small_print(img, ocr):
     """The laser and module names are small: read the screen in enlarged, overlapping pieces."""
     W, H, out = *img.size, []
@@ -192,7 +250,10 @@ def look(img, ocr, names, sigs, seen=None):
             if rock:
                 return rock, None
         return None, None
-    return None, read_signature(crop_words(ocr, img, (int(W * .15), int(H * .12), int(W * .85), int(H * .8)), 2), sigs)
+    centre = crop_words(ocr, img, (int(W * .15), int(H * .12), int(W * .85), int(H * .8)), 2)
+    if seen is not None:
+        seen += centre
+    return None, read_signature(centre, sigs)
 
 
 def windows_ocr():
@@ -254,13 +315,14 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
-    sig, rock, fit, db, db_at = Steady(), Steady(), Steady(), {}, 0
-    deep = front = 0
+    rock, fit, db, db_at = Steady(), Steady(), {}, 0
+    deep = front = turn = 0
+    labels, marks = Tally(), Tally(span=12)
     while True:
         try:
             if not (live.get("show") or {}).get("eyes", True):
                 live["eyes"] = "off"
-                sig, rock = Steady(), Steady()
+                rock, live["contacts"] = Steady(), []
                 if once:
                     return
                 time.sleep(0.8)
@@ -307,9 +369,22 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 new = rock.put(r)
                 if new:
                     live["rock"] = {**new, "at": int(time.time())}
-                new = sig.put(s)
-                if new:
-                    live["signal"] = {**new, "at": int(time.time())}
+                now = time.time()
+                if not r:
+                    extra = piece(img, ocr, turn); turn += 1
+                    s = s or read_signature(extra, sigs)
+                    if s:
+                        marks.add(s["sig"], s, now)
+                    found = {}
+                    for k, m in read_names(seen, names) + read_names(extra, names):
+                        if k not in found or found[k] is None:
+                            found[k] = m
+                    for k, m in found.items():
+                        labels.add(k, m, now)
+                live["contacts"] = [{"k": k, "m": m} for k, m, _ in sorted(labels.now(now), key=lambda x: (x[1] is None, x[1] or 0))][:6]
+                for _, v, last in marks.now(now):
+                    if last == now and ((live.get("signal") or {}).get("sig") != v["sig"] or now - live["signal"]["at"] > 60):
+                        live["signal"] = {**v, "at": int(now)}
         except Exception as e:
             live["eyes"] = f"error: {type(e).__name__}: {e}"[:160]
         if once:

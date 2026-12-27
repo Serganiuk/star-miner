@@ -59,7 +59,7 @@ def shot(items,size=(1920,1080)):
     return im
 far=shot([(900,400,"11,655",22),(60,1000,"10,110",22),(1700,60,"SCM 210",20)])
 P=[(1300,300,"SCAN RESULTS",24)]+[(1300,340+i*36,a,22) for i,a in enumerate(["AGRICIUM (ORE)","MASS","RESISTANCE","INSTABILITY"])]+[(1560,376+i*36,a,22) for i,a in enumerate(["9,120","42%","350.25"])]+[(1300,500,"COMPOSITION",22),(1560,500,"24.50 SCU",22)]+[(1300,540+i*36,a,22) for i,a in enumerate(["38.20%  AGRICIUM (ORE)","5.10%  ALUMINUM (ORE)","56.70%  INERT MATERIALS"])]
-L={"location":["Stanton","Unknown rock"]};frames=[None,far,far,shot(P),shot(P)]
+L={"location":["Stanton","Unknown rock"]};frames=[None,far,far,far,shot(P),shot(P)]
 it=iter(frames);db=json.load(open(out))
 import types
 class Stop(BaseException): pass
@@ -141,3 +141,13 @@ hc.request("GET","/img/r-gold.webp");z=hc.getresponse();z.read();assert "max-age
 assert req("127.0.0.1","/live")[2].find(b'"now"')>0 and __import__("time").time()-t0<3
 if not ip.startswith("127."): helper.live["show"]["lan"]=True;assert req(ip,"/icon-192.png")[0]==200 and req(ip,"/index.html")[0]==403
 print("iPad speed OK")
+
+RO={"torite":"Torite","lindinium":"Lindinium","gold":"Gold","ice":"Ice","iron":"Iron","tin":"Tin"}
+assert eyes.read_names(W((500,300,"TORITE"),(500,330,"15.2km"),(900,500,"LlNDINIUM"),(1050,500,"15.4"),(1110,500,"km")),RO)==[("torite",15200),("lindinium",15400)]
+assert eyes.read_names(W((0,0,"SELLING"),(120,0,"GOLD"),(200,0,"CHEAP"),(300,0,"TODAY")),RO)==[] and eyes.read_names(W((0,0,"SELLING"),(120,0,"TORITE"),(240,0,"AND"),(300,0,"GOLD")),RO)==[]
+v=shot([(1500,500,"TORITE",20),(1500,528,"15.2 km",18),(900,820,"LINDINIUM",20),(900,848,"15.4 km",18),(80,1300,"SCM 210",20)],(2560,1440))
+D2=json.load(open(R+"/site/data/db.json"));Q={"location":["Nyx"]};it=iter([v]*5)
+try: eyes.watch(Q,lambda:D2,grab,ocr)
+except Stop: pass
+assert sorted(c["k"] for c in Q["contacts"])==["lindinium","torite"] and all(15000<c["m"]<16000 for c in Q["contacts"]),Q
+print("ore names on screen OK")
