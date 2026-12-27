@@ -64,10 +64,10 @@ function rockResults() {
   if (/^\d[\d\s.,]*$/.test(q)) {
     const pool = [...db.mining.rocks, ...db.mining.ores.filter(o => !db.mining.rocks.some(r => r.k === o.k)).map(o => ({ n: o.name, k: o.k, sig: o.sig }))], hits = Calc.bySignature(val(q.replace(/[.,]/g, '')), pool), seen = new Set();
     const rows = hits.filter(h => { const r = pool[h.i], k = r.k + h.count; if (seen.has(k)) return false; seen.add(k); return true; });
-    return rows.length ? `<ul class="list">${rows.map(h => { const r = pool[h.i]; return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}"><span><b>${esc(r.n)}</b><br><span class="dim small">${h.count} × ${n0(r.sig)}</span></span><span class="end">${h.count} <span class="dim small">${t('stones')}</span></span></button></li>`; }).join('')}</ul>` : `<p>${t('nosig')}</p>`;
+    return rows.length ? `<ul class="list">${rows.map(h => { const r = pool[h.i]; return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}">${pic(r.k)}<span><b>${esc(r.n)}</b><br><span class="dim small">${h.count} × ${n0(r.sig)}</span></span><span class="end">${h.count} <span class="dim small">${t('stones')}</span></span></button></li>`; }).join('')}</ul>` : `<p>${t('nosig')}</p>`;
   }
   const list = db.mining.ores.filter(o => inMethod(o, S.method) && (!q || o.name.toLowerCase().includes(q))).map(o => [o, best(o.k)]).sort((a, b) => (b[1] ? b[1][1] : 0) - (a[1] ? a[1][1] : 0));
-  return list.length ? `<ul class="list">${list.map(([o, p]) => `<li><button class="row" data-act="ore" data-v="${esc(o.k)}"><span><b>${esc(o.name)}</b><br><span class="dim small">${esc([[...new Set(o.methods.map(methodLabel))].join(', '), o.systems.join(', ')].filter(Boolean).join(' · '))}</span></span><span class="end num">${p ? `<b class="ore">${n0(p[1])}</b><br><span class="dim small">${P(o.k).raw.length ? t(P(o.k).ref.length ? 'refined' : 'raw') + ', ' : ''}${esc(term(p[0]).s)}</span>` : `<span class="dim small">${t('noprice')}</span>`}</span></button></li>`).join('')}</ul>` : `<p>${t('none')}</p>`;
+  return list.length ? `<ul class="list">${list.map(([o, p]) => `<li><button class="row" data-act="ore" data-v="${esc(o.k)}">${pic(o.k)}<span><b>${esc(o.name)}</b><br><span class="dim small">${esc([[...new Set(o.methods.map(methodLabel))].join(', '), o.systems.join(', ')].filter(Boolean).join(' · '))}</span></span><span class="end num">${p ? `<b class="ore">${n0(p[1])}</b><br><span class="dim small">${P(o.k).raw.length ? t(P(o.k).ref.length ? 'refined' : 'raw') + ', ' : ''}${esc(term(p[0]).s)}</span>` : `<span class="dim small">${t('noprice')}</span>`}</span></button></li>`).join('')}</ul>` : `<p>${t('none')}</p>`;
 }
 function rocksWith(k) { return db.mining.rocks.map((r, i) => [r, i]).filter(([r]) => r.k === k || r.parts.some(p => p[0] === k)); }
 function placesFor(k) {
@@ -84,9 +84,9 @@ function vOre(k) {
   const o = oreOf(k) || { name: oreName(k), methods: [], systems: [], k }, p = P(k), locs = placesFor(k), rocks = rocksWith(k).filter(([r]) => r.k === k), top = best(k);
   const seen = new Set(), uniq = rocks.filter(([r]) => { const s = JSON.stringify([r.sig, r.parts]); if (seen.has(s)) return false; seen.add(s); return true; });
   const isShip = o.methods.some(m => methodLabel(m) === t('ship'));
-  return `<button class="back" data-act="back">${t('back')}</button><h1>${esc(o.name)}</h1>
+  return `<button class="back" data-act="back">${t('back')}</button><div class="title">${hero(k, null, false, 'small')}<div><h1>${esc(o.name)}</h1>
   ${top ? `<p><b class="ore num" style="font-size:22px">${n0(top[1])} aUEC</b> <span class="dim">${t('perscu')}, ${esc(term(top[0]).n)}, ${esc(term(top[0]).s)}</span></p>` : ''}
-  ${p.volatile ? `<p class="bad">${t('volatile')}</p>` : ''}
+  </div></div>${p.volatile ? `<p class="bad">${t('volatile')}</p>` : ''}
   ${facts([[t('res'), pctRes(o.res)], [t('inst'), o.inst], [t('sig'), ((rocks[0] && rocks[0][0].sig) || o.sig) ? n0((rocks[0] && rocks[0][0].sig) || o.sig) : null], [t('tier'), o.tier && esc(o.tier)], [t('how'), esc([...new Set(o.methods.map(methodLabel))].join(', '))], [t('dens'), o.density]])}
   ${isShip ? `<button class="btn main" data-act="calcore" data-v="${esc(k)}">${t('openCalc')}</button>` : ''}
   <div class="cols"><section><h2>${p.raw.length ? t('sellref') : t('sellgem')}</h2>${p.ref.length ? sellList('ref' + k, p.ref) : `<p class="dim">${t('noprice')}</p>`}
@@ -96,10 +96,10 @@ function vOre(k) {
   ${uniq.length ? `<h2>${t('inside')}</h2>${uniq.slice(0, S.all['r' + k] ? 99 : 2).map(([r]) => rockBox(r)).join('')}${uniq.length > 2 && !S.all['r' + k] ? `<button class="back" data-act="more" data-v="r${esc(k)}">${t('more')} (${uniq.length - 2})</button>` : ''}` : ''}</section></div>`;
 }
 function locDetail(l) {
-  return l.g.map(g => `<h2>${esc(g.m || '')}</h2><ul class="list">${[...g.r].sort((a, b) => (b[1] || 0) - (a[1] || 0)).map(([i, p]) => { const r = db.mining.rocks[i], b = best(r.k); return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}"><span><b>${esc(r.n)}</b><br><span class="dim small num">${r.sig ? t('sigfound') + ' ' + n0(r.sig) : ''}</span></span><span class="end num">${b ? `<b class="ore">${n0(b[1])}</b>` : ''}<br><span class="dim small">${p ? n1(p) + '% ' + t('share') : ''}</span></span></button></li>`; }).join('')}</ul>`).join('');
+  return l.g.map(g => `<h2>${esc(g.m || '')}</h2><ul class="list">${[...g.r].sort((a, b) => (b[1] || 0) - (a[1] || 0)).map(([i, p]) => { const r = db.mining.rocks[i], b = best(r.k); return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}">${pic(r.k)}<span><b>${esc(r.n)}</b><br><span class="dim small num">${r.sig ? t('sigfound') + ' ' + n0(r.sig) : ''}</span></span><span class="end num">${b ? `<b class="ore">${n0(b[1])}</b>` : ''}<br><span class="dim small">${p ? n1(p) + '% ' + t('share') : ''}</span></span></button></li>`; }).join('')}</ul>`).join('');
 }
 function vPlaces() {
-  if (S.loc) { const l = db.mining.locations.find(x => x.id === S.loc); if (l) return `<button class="back" data-act="back">${t('back')}</button><h1>${esc(l.n)}</h1><p class="dim">${esc([l.t, l.p, l.s].filter(Boolean).join(', '))}</p>${locDetail(l)}`; }
+  if (S.loc) { const l = db.mining.locations.find(x => x.id === S.loc); if (l) return `<button class="back" data-act="back">${t('back')}</button><div class="title">${placePic(l).replace('class="pic"', 'class="pic big"')}<div><h1>${esc(l.n)}</h1><p class="dim">${esc([l.t, l.p, l.s].filter(Boolean).join(', '))}</p></div></div>${locDetail(l)}`; }
   const sys = [...new Set(db.mining.locations.map(l => l.s))].filter(Boolean).sort();
   return `${chips([['', t('all')], ...sys.map(s => [s, s])], S.sys, 'sys')}<div class="form"><label>${t('find')}<input id="locq" type="search" value="${esc(S.locq)}"></label><label>${t('orefilter')}<select id="locore"><option value="">${t('any')}</option>${oreOptions(S.locore)}</select></label></div><div id="res">${placeResults()}</div>`;
 }
@@ -109,7 +109,7 @@ function placeResults() {
   const share = l => S.locore ? Math.max(0, ...l.g.flatMap(g => g.r.filter(([i]) => db.mining.rocks[i].k === S.locore).map(r => r[1] || 0))) : 0;
   const order = x => /planet/i.test(x.t) ? 0 : /moon/i.test(x.t) ? 1 : /asteroid|belt/i.test(x.t) && !/mining base/i.test(x.n) ? 2 : 3;
   list.sort((a, b) => S.locore ? share(b) - share(a) : a.s.localeCompare(b.s) || order(a) - order(b) || (a.n || '').localeCompare(b.n || ''));
-  return list.length ? listMore('places', list.map(l => `<li><button class="row" data-act="loc" data-v="${esc(l.id)}"><span><b>${esc(l.n)}</b><br><span class="dim small">${esc([l.t, l.p, l.s].filter(Boolean).join(', '))}</span></span><span class="end num dim small">${S.locore ? n1(share(l)) + '%' : new Set(l.g.flatMap(g => g.r.map(r => db.mining.rocks[r[0]].k))).size}</span></button></li>`), 40) : `<p>${t('none')}</p>`;
+  return list.length ? listMore('places', list.map(l => `<li><button class="row" data-act="loc" data-v="${esc(l.id)}">${placePic(l)}<span><b>${esc(l.n)}</b><br><span class="dim small">${esc([l.t, l.p, l.s].filter(Boolean).join(', '))}</span></span><span class="end num dim small">${S.locore ? n1(share(l)) + '%' : new Set(l.g.flatMap(g => g.r.map(r => db.mining.rocks[r[0]].k))).size}</span></button></li>`), 40) : `<p>${t('none')}</p>`;
 }
 const oreOptions = cur => [...db.mining.ores].sort((a, b) => a.name.localeCompare(b.name)).map(o => `<option value="${esc(o.k)}" ${o.k === cur ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
 const inp = (k, label, extra = '') => `<label>${label}<input data-c="${k}" inputmode="decimal" value="${esc(C[k])}" ${extra}></label>`;
@@ -197,7 +197,7 @@ const shop = s => `<h3>${t('buy')}</h3>${s.length ? s.slice(0, 8).map(x => `<p c
 function vGear() {
   const g = S.gear; let body;
   if (g === 'ships') body = db.ships.map(s => `<div class="box"><h3>${esc(s.maker)} ${esc(s.name)}</h3>${facts([[t('crew'), s.crew], [t('orecap'), s.ore], [t('lasersN'), `${s.lasers} × S${s.size}`]])}${s.swap === false ? `<p class="dim small">${t('fixed')}: ${esc(s.fixed)}</p>` : ''}</div>`).join('');
-  else if (g === 'lasers') body = db.gear.lasers.map(l => `<details><summary><b>${esc(l.n)}</b> <span class="dim">S${l.size}</span> <span class="num ore">${n1(l.max)}</span><br><span class="dim small">${modText(l.mod)}</span></summary><div>${facts([[lang === 'uk' ? 'Потужність' : 'Power', `${n1(l.min)}–${n1(l.max)}`], [t('extract'), l.ext && n0(l.ext)], [t('range'), l.opt && `${l.opt}–${l.rng} m`], [t('slots'), l.slots]])}${shop(l.shops)}</div></details>`).join('');
+  else if (g === 'lasers') body = db.gear.lasers.map(l => `<details><summary><b>${esc(l.n)}</b> <span class="dim">S${l.size}</span> <span class="num ore">${n1(l.max)}</span>${fx() ? `<i class="beam" style="--w:${Math.max(3, l.max / Math.max(...db.gear.lasers.map(x => x.max)) * 100)}%"></i>` : '<br>'}<span class="dim small">${modText(l.mod)}</span></summary><div>${facts([[lang === 'uk' ? 'Потужність' : 'Power', `${n1(l.min)}–${n1(l.max)}`], [t('extract'), l.ext && n0(l.ext)], [t('range'), l.opt && `${l.opt}–${l.rng} m`], [t('slots'), l.slots]])}${shop(l.shops)}</div></details>`).join('');
   else body = db.gear[g].map(m => `<details><summary><b>${esc(m.n)}</b> ${g === 'modules' ? `<span class="dim">${t(m.active ? 'active' : 'passive')}</span>` : ''}<br><span class="dim small">${partText(m)}</span></summary><div>${m.active ? `<p>${m.uses ?? '?'} ${t('uses')}, ${m.sec ?? '?'} ${t('sec')}</p>` : ''}${shop(m.shops)}</div></details>`).join('');
   return chips(['lasers', 'modules', 'gadgets', 'ships'].map(x => [x, t(x)]), g, 'gear') + body;
 }
@@ -226,15 +226,28 @@ function reach(k, R) {
   return `<p class="num">${t('upto')} <b class="good">${n0(kg(p))} ${t('kg')}</b>${a ? `, ${t('withact')} <b class="good">${n0(kg(a))} ${t('kg')}</b>` : ''}</p>`;
 }
 const sellLine = k => { const b = best(k); if (!on('price') && !on('sell')) return ''; return b ? `${on('price') ? `<b class="ore num">${n0(b[1])}</b> ` : ''}${on('sell') ? `<span class="dim small">${esc(term(b[0]).n)}, ${esc(term(b[0]).s)}</span>` : ''}` : `<span class="dim">${t('noprice')}</span>`; };
+// pictures; the PC app can switch them off
+const fx = () => on('fx'), isGem = k => { const o = oreOf(k); return !!o && !o.methods.some(m => methodLabel(m) === t('ship')) && k !== 'ice'; };
+const pic = k => fx() ? `<img class="pic" alt="" width="52" height="52" src="${Art.thumb(k, isGem(k))}">` : '';
+const placePic = l => fx() ? `<img class="pic" alt="" width="52" height="52" src="${Art.place(l.n || '', l.t)}">` : '';
+const hero = (k, parts, laser, cls = '') => fx() ? `<canvas class="hero ${cls}" aria-hidden="true" data-rock="${esc(k)}" data-gem="${isGem(k) ? 1 : 0}" ${parts ? `data-parts="${esc(JSON.stringify(parts))}"` : ''} data-laser="${laser ? 1 : 0}"></canvas>` : '';
+const rich = k => { const b = best(k); return b && b[1] >= 100000; };
+function mixBar(parts) { const rest = Math.max(0, 100 - parts.reduce((a, p) => a + p.pct, 0)); return fx() ? `<div class="mix" aria-hidden="true">${parts.map(p => `<i style="flex:${p.pct};background:${Art.color(p.k)}"></i>`).join('')}<i style="flex:${rest};background:#4a4a47"></i></div>` : ''; }
+function radar(l) {
+  if (!fx()) return '<i class="radar" aria-hidden="true"></i>';
+  const ks = l ? [...new Set(l.g.flatMap(g => g.r.map(([i]) => db.mining.rocks[i].k)))].slice(0, 9) : [];
+  return `<div class="scope" aria-hidden="true"><i class="sweep"></i>${ks.map((k, i) => { const a = i * 2.4 + 1, d = 16 + (i * 37 % 30); return `<i class="blip" style="left:${50 + Math.cos(a) * d}%;top:${50 + Math.sin(a) * d}%;--c:${Art.color(k)};animation-delay:${((a % 6.283) / 6.283 * 3.2 + .8).toFixed(2)}s"></i>`; }).join('')}</div>`;
+}
 function signalBox(s, R) {
-  return `<div class="box" aria-live="polite"><p class="dim">${t(s.ores.length > 1 ? 'could' : 'ahead')} · ${t('sigfound')} <span class="num">${n0(s.sig)}</span></p>${s.ores.map(o => `<button class="row" data-act="ore" data-v="${esc(o.k)}"><span><span class="verdict">${esc(oreName(o.k))}</span><br><span class="dim">${o.count} ${t('stones')}</span></span><span class="end">${sellLine(o.k)}</span></button>${on('crack') ? reach(o.k, R) : ''}`).join('')}${on('crack') ? (R && R.laser ? gearText(R) : noGear()) : ''}</div>`;
+  return `<div class="box ahead ${fx() && s.ores.some(o => rich(o.k)) ? 'rich' : ''}" aria-live="polite">${s.ores.length === 1 ? hero(s.ores[0].k, null, false) : ''}<div><p class="dim">${t(s.ores.length > 1 ? 'could' : 'ahead')} · ${t('sigfound')} <span class="num">${n0(s.sig)}</span></p>${s.ores.map(o => `<button class="row" data-act="ore" data-v="${esc(o.k)}">${s.ores.length > 1 ? pic(o.k) : ''}<span><span class="verdict">${esc(oreName(o.k))}</span><br><span class="dim">${o.count} ${t('stones')}</span></span><span class="end">${sellLine(o.k)}</span></button>${on('crack') ? reach(o.k, R) : ''}`).join('')}${on('crack') ? (R && R.laser ? gearText(R) : noGear()) : ''}</div></div>`;
 }
 function rockLive(r, R) {
   C.mass = String(r.mass); C.res = String(r.res); C.inst = String(r.inst ?? ''); if (r.scu) C.vscu = String(r.scu);
   if (r.parts.length) C.parts = r.parts.map(p => ({ k: p.k, pct: String(p.pct), scu: '' })); store.set('calc', C);
-  let sum = 0; const rows = r.parts.map(p => { const b = best(p.k), v = r.scu && b ? r.scu * p.pct / 100 * b[1] : 0; sum += v; return `<li><button class="row" data-act="ore" data-v="${esc(p.k)}"><span><b>${esc(oreName(p.k))}</b> <span class="num">${n1(p.pct)}%</span>${v && on('price') ? `<br><span class="num good">≈ ${n0(v)} aUEC</span>` : ''}</span><span class="end">${sellLine(p.k)}</span></button></li>`; });
-  const nums = on('numbers') ? [[t('mass'), n0(r.mass)], [t('res'), n1(r.res) + '%'], [t('inst'), r.inst === null ? '?' : n1(r.inst)], ['SCU', r.scu && n1(r.scu)]] : [], cells = [...nums, ...(on('price') && sum ? [[t('value') + ', ' + t('refined') + ' 100%', n0(sum) + ' aUEC']] : [])];
-  return `<p class="good">${t('scanned')}</p>${cells.length ? facts(cells) : ''}
+  let sum = 0; const rows = r.parts.map(p => { const b = best(p.k), v = r.scu && b ? r.scu * p.pct / 100 * b[1] : 0; sum += v; return `<li><button class="row" data-act="ore" data-v="${esc(p.k)}">${pic(p.k)}<span><b>${esc(oreName(p.k))}</b> <span class="num">${n1(p.pct)}%</span>${v && on('price') ? `<br><span class="num good">≈ ${n0(v)} aUEC</span>` : ''}</span><span class="end">${sellLine(p.k)}</span></button></li>`; });
+  const pretty = fx() && on('numbers'); const nums = on('numbers') ? [[t('mass'), n0(r.mass)], ...(pretty ? [] : [[t('res'), n1(r.res) + '%'], [t('inst'), r.inst === null ? '?' : n1(r.inst)]]), ['SCU', r.scu && n1(r.scu)]] : [], cells = [...nums, ...(on('price') && sum ? [[t('value') + ', ' + t('refined') + ' 100%', n0(sum) + ' aUEC']] : [])];
+  const main = r.parts[0] && r.parts[0].k;
+  return `<p class="good">${t('scanned')}${main ? `: <b>${esc(oreName(main))}</b>` : ''}</p><div class="${fx() && main ? 'stage' : ''} ${fx() && r.parts.some(p => rich(p.k)) ? 'rich' : ''}">${main ? hero(main, r.parts, L.data && L.data.mining) : ''}<div>${pretty ? `<div class="gauges">${Art.gauge(t('res'), n1(r.res) + '%', r.res / 100, r.res > 60 ? 'bad' : r.res > 30 ? 'ore' : 'good')}${Art.gauge(t('inst'), r.inst === null ? '?' : n0(r.inst), (r.inst || 0) / 1000, r.inst > 600 ? 'bad' : r.inst > 300 ? 'ore' : 'good')}</div>` : ''}${cells.length ? facts(cells) : ''}${on('inside') && r.parts.length ? mixBar(r.parts) : ''}</div></div>
   ${rows.length && on('inside') ? `<h2>${t('inside')}</h2><ul class="list">${rows.join('')}</ul>` : ''}${on('crack') ? `<h2>${t('yourgear')}${R ? ': ' + esc(R.ship.name) : ''}</h2>${R && R.laser ? gearText(R) : noGear()}` : ''}${(on('crack') && R && R.laser) || on('advice') ? outCrack(on('crack') && !!(R && R.laser), on('advice'), R && R.laser ? R : rig(), true) : ''}`;
 }
 function vLive() {
@@ -246,7 +259,7 @@ function vLive() {
   const R = myRig(d);
   const newer = rock && (!sig || rock.at >= sig.at);
   return `${on('where') ? `<p class="dim">${d.connected ? `${t('loc')}: <b>${esc((d.location || []).join(' › ') || '–')}</b>${d.vehicle ? ` · ${esc(d.vehicle)}` : ''} · <span class="${d.mining ? 'good' : ''}">${t(d.mining ? 'minon' : 'minoff')}</span>` : t('notel')}</p>` : ''}
-  ${eyesErr ? `<p class="bad">${t('eyeserr')}</p>` : ''}${newer ? rockLive(rock, R) : sig ? signalBox(sig, R) : `<div class="box seek"><i class="radar" aria-hidden="true"></i><p>${t('nolive')}</p></div>`}${newer || !on('near') ? '' : l ? locDetail(l) : `<p class="dim">${t('noloc')}</p>`}${stop}`;
+  ${eyesErr ? `<p class="bad">${t('eyeserr')}</p>` : ''}${newer ? rockLive(rock, R) : sig ? signalBox(sig, R) : `<div class="box seek">${radar(l)}<p>${t('nolive')}</p></div>`}${newer || !on('near') ? '' : l ? locDetail(l) : `<p class="dim">${t('noloc')}</p>`}${stop}`;
 }
 function vMenu() {
   const s = db ? db.sources : {}, line = (k, label) => s[k] ? `<p>${label} <b>${esc(s[k].version || '?')}</b>${s[k].at ? `, ${new Date(s[k].at).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US')}` : ''}${s[k].ok ? '' : `<br><span class="bad">${t('srcold')}</span>`}</p>` : '';
@@ -256,7 +269,7 @@ function vMenu() {
 const ready = () => db && db.prices && db.mining && db.gear;
 function draw(keep) {
   if (TABS.includes(S.tab) && S.tab !== 'live' && !on(S.tab)) Object.assign(S, { tab: 'live', ore: null, loc: null });
-  document.documentElement.lang = lang; const act = document.activeElement, id = act && (act.id || act.dataset?.c), y = scrollY;
+  document.documentElement.lang = lang; document.body.classList.toggle('stars', !db || fx()); const act = document.activeElement, id = act && (act.id || act.dataset?.c), y = scrollY;
   $('#tabs').innerHTML = TABS.filter(x => x === 'live' || on(x)).map(x => `<button data-act="tab" data-v="${x}" ${S.tab === x ? 'aria-current="page"' : ''}>${t(x)}</button>`).join('');
   $('#lang').textContent = lang === 'uk' ? 'EN' : 'УКР'; $('#refresh').textContent = '↻'; $('#refresh').setAttribute('aria-label', t('refresh')); $('#menu').textContent = '☰'; $('#menu').setAttribute('aria-label', t('settings'));
   $('#fresh').textContent = db && db.updated ? `${t('updated')} ${new Date(db.updated).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}${db.game ? `, ${t('patch')} ${db.game}` : ''}` : '';

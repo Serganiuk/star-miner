@@ -117,7 +117,7 @@ qr=MagicMock();qr.QRCode.return_value.get_matrix.return_value=[[True,False]]*2
 sys.modules.update(tkinter=tk,qrcode=qr);helper.CFG=t+"/cfg.json";cfg={}
 helper.window(cfg,"http://x");tk.Entry.return_value.bind.call_args[0][1]();assert cfg["pass"]=="abc" and json.load(open(helper.CFG))["pass"]=="abc"
 live0=helper.live;assert set(live0["show"])==set(helper.KEYS) and all(live0["show"].values())
-boxes=[c.kwargs["command"] for c in tk.Checkbutton.call_args_list];assert len(boxes)==len(helper.KEYS)==17
+boxes=[c.kwargs["command"] for c in tk.Checkbutton.call_args_list];assert len(boxes)==len(helper.KEYS)==18
 tk.BooleanVar.return_value.get.return_value=False
 live0["rock"]={"mass":1};boxes[helper.KEYS.index("eyes")]();boxes[helper.KEYS.index("lan")]();boxes[helper.KEYS.index("sell")]()
 assert live0["rock"] is None and json.load(open(helper.CFG))["show"]["sell"] is False

@@ -17,7 +17,7 @@ OPTIONS = (
     ("Робота програми", (("telemetry", "З'єднання з грою (телеметрія)"), ("eyes", "Читати сканер з екрана"), ("lan", "Доступ для iPad і телефона"),
                           ("auto", "Самому відкривати камінь, коли його знайдено"))),
     ("Екран гри", (("where", "Де я і мій корабель"), ("signal", "Руда за сигнатурою"), ("near", "Камені цієї локації"), ("numbers", "Маса, resistance, instability, SCU"),
-                    ("inside", "Склад каменю"), ("price", "Ціни та вартість каменю"), ("sell", "Де продати"), ("crack", "Чи зламаю камінь"), ("advice", "Найкращий лазер і модулі"))),
+                    ("inside", "Склад каменю"), ("price", "Ціни та вартість каменю"), ("sell", "Де продати"), ("crack", "Чи зламаю камінь"), ("advice", "Найкращий лазер і модулі"), ("fx", "Картинки й анімація"))),
     ("Розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"))),
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
@@ -285,14 +285,18 @@ def window(cfg, address):
 
     text("Що показувати", 14, FG, right).pack(anchor="w")
     keep = []  # Tk forgets variables that nothing holds
-    for head, items in OPTIONS:
-        text(head, 11, ORE, right).pack(anchor="w", pady=(10, 2))
+    cols = tk.Frame(right, bg=BG); cols.pack(anchor="w")
+    halves = [tk.Frame(cols, bg=BG), tk.Frame(cols, bg=BG)]
+    halves[0].pack(side="left", anchor="n"); halves[1].pack(side="left", anchor="n", padx=(28, 0))
+    for n, (head, items) in enumerate(OPTIONS):
+        side = halves[1 if n == 1 else 0]  # two columns, so the window fits a small screen
+        text(head, 11, ORE, side).pack(anchor="w", pady=(10, 2))
         for key, label in items:
             v = tk.BooleanVar(value=live["show"][key]); keep.append(v)
-            tk.Checkbutton(right, text=label, variable=v, command=lambda k=key, v=v: set_option(cfg, k, v.get()), bg=BG, fg=FG, selectcolor=SEL,
+            tk.Checkbutton(side, text=label, variable=v, command=lambda k=key, v=v: set_option(cfg, k, v.get()), bg=BG, fg=FG, selectcolor=SEL,
                            activebackground=BG, activeforeground=FG, font=("Segoe UI", 11), anchor="w", highlightthickness=0, bd=0).pack(anchor="w")
-    text("Мова в браузері", 11, ORE, right).pack(anchor="w", pady=(10, 2))
-    row = tk.Frame(right, bg=BG); row.pack(anchor="w")
+    text("Мова в браузері", 11, ORE, halves[0]).pack(anchor="w", pady=(10, 2))
+    row = tk.Frame(halves[0], bg=BG); row.pack(anchor="w")
     lang = tk.StringVar(value=live["lang"] or "uk"); keep.append(lang)
     for code, label in (("uk", "Українська"), ("en", "English")):
         tk.Radiobutton(row, text=label, value=code, variable=lang, command=lambda: set_lang(cfg, lang.get()), bg=BG, fg=FG, selectcolor=SEL,

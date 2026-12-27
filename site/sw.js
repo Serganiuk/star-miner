@@ -1,4 +1,4 @@
-const C = 'star-miner-1', FILES = ['./', 'index.html', 'style.css', 'calc.js', 'app.js', 'manifest.webmanifest', 'icon.svg'];
+const C = 'star-miner-2', FILES = ['./', 'index.html', 'style.css', 'calc.js', 'art.js', 'app.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 // newest copy first, the saved copy when there is no internet

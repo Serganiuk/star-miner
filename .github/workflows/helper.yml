@@ -25,6 +25,32 @@ jobs:
       - run: pyinstaller --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "site;site" --collect-all winocr --collect-all winrt helper/helper.py
       - name: Check screen reading
         run: ./dist/StarMinerHelper.exe --selftest
+      - name: Start the program, check that it answers, and photograph its window
+        run: |
+          ./dist/StarMinerHelper.exe & sleep 15
+          curl -sf http://127.0.0.1:8787/live
+          curl -sf http://127.0.0.1:8787/ | grep -q art.js
+          curl -sf http://127.0.0.1:8787/data/db.json | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['mining']['ores'])>20; print(len(d['mining']['ores']),'ores')"
+          python - <<'PY'
+          import ctypes, os
+          from ctypes import wintypes
+          from PIL import ImageGrab
+          ctypes.windll.shcore.SetProcessDpiAwareness(2)
+          u = ctypes.windll.user32
+          u.FindWindowW.restype = wintypes.HWND
+          h = wintypes.HWND(u.FindWindowW(None, "Star Miner"))
+          assert h.value, "no window"
+          u.SetForegroundWindow(h)
+          r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
+          print("window", r.left, r.top, r.right, r.bottom, "screen", u.GetSystemMetrics(0), u.GetSystemMetrics(1))
+          import time; time.sleep(1)
+          os.makedirs("docs", exist_ok=True)
+          ImageGrab.grab().crop((max(r.left, 0), max(r.top, 0), r.right, r.bottom)).save("docs/window.png")
+          PY
+          taskkill //F //IM StarMinerHelper.exe || true
+          git config user.name "star-miner-bot"; git config user.email "actions@users.noreply.github.com"
+          git add docs/window.png
+          git commit -m "Update the picture of the program window" && git pull --rebase && git push || true
       - name: Publish the download
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
