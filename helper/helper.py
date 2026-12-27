@@ -259,7 +259,14 @@ def window(cfg, address):
     left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=BG)
     left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(32, 0))
     text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=BG, fg=fg, font=("Segoe UI", size), justify="left", wraplength=330)
-    text("Star Miner", 18).pack(anchor="w")
+    head = tk.Frame(left, bg=BG); head.pack(anchor="w")
+    try:
+        logo = tk.PhotoImage(file=os.path.join(HERE, "site", "icon-192.png")); small = logo.subsample(4)
+        root.iconphoto(True, logo); root.logo = (logo, small)  # keep them alive
+        tk.Label(head, image=small, bg=BG).pack(side="left", padx=(0, 10))
+    except tk.TclError:
+        pass
+    text("Star Miner", 18, FG, head).pack(side="left")
     tk.Button(left, text="Відкрити в браузері", bg=ORE, fg="#1c1503", activebackground=ORE, relief="flat", font=("Segoe UI", 13, "bold"), padx=16, pady=9,
               command=lambda: webbrowser.open(f"http://localhost:{PORT}/")).pack(fill="x", pady=(8, 12))
     lights = [text("") for _ in range(3)]

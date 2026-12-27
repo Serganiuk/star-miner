@@ -112,7 +112,7 @@ assert json.load(open(helper.CFG))["fits"]=={"MISC Prospector":{"laser":"Helix I
 print("web OK")
 
 from unittest.mock import MagicMock
-tk=MagicMock();tk.Tk.return_value.after=lambda *a:None;box=tk.Frame.return_value;box.winfo_ismapped.return_value=False;tk.Entry.return_value.get.return_value=" abc "
+tk=MagicMock();tk.TclError=RuntimeError;tk.Tk.return_value.after=lambda *a:None;box=tk.Frame.return_value;box.winfo_ismapped.return_value=False;tk.Entry.return_value.get.return_value=" abc "
 qr=MagicMock();qr.QRCode.return_value.get_matrix.return_value=[[True,False]]*2
 sys.modules.update(tkinter=tk,qrcode=qr);helper.CFG=t+"/cfg.json";cfg={}
 helper.window(cfg,"http://x");tk.Entry.return_value.bind.call_args[0][1]();assert cfg["pass"]=="abc" and json.load(open(helper.CFG))["pass"]=="abc"

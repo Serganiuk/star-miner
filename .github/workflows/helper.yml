@@ -22,7 +22,8 @@ jobs:
           P=cig/crates/sc-telemetry-proto/proto
           python -m grpc_tools.protoc -I "$P" --include_imports --descriptor_set_out=helper/telemetry.binpb $(find "$P" -name '*.proto')
           echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" > helper/site_url.txt
-      - run: pyinstaller --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "site;site" --collect-all winocr --collect-all winrt helper/helper.py
+      - run: python -c "from PIL import Image; Image.open('site/icon-512.png').save('app.ico', sizes=[(16,16),(32,32),(48,48),(256,256)])"
+      - run: pyinstaller --icon app.ico --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "site;site" --collect-all winocr --collect-all winrt helper/helper.py
       - name: Check screen reading
         run: ./dist/StarMinerHelper.exe --selftest
       - name: Start the program, check that it answers, and photograph its window
