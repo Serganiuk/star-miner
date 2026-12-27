@@ -8,7 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import eyes, updater
 
-HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+RUNTIME = 1  # raise when the program needs other libraries than the ones in the python folder
 CFG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "StarMinerHelper.json")
 PORT = 8787
 try:
@@ -303,10 +304,11 @@ def window(cfg, address):
     import tkinter as tk, webbrowser
     import qrcode
     BG, FG, DIM, ORE, GOOD, BAD, SEL = "#12191b", "#e8eeec", "#9db0b1", "#f2b441", "#6fd08c", "#ff8a73", "#0d1315"
-    root = tk.Tk(); root.title("Star Miner"); root.configure(bg=BG, padx=24, pady=18); root.resizable(False, False); root.geometry("+40+8")
+    root = tk.Tk(); big = max(1.0, root.winfo_fpixels("1i") / 96)
+    root.title("Star Miner"); root.configure(bg=BG, padx=24, pady=18); root.resizable(False, False); root.geometry("+40+8")
     left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=BG)
     left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(32, 0))
-    text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=BG, fg=fg, font=("Segoe UI", size), justify="left", wraplength=330)
+    text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=BG, fg=fg, font=("Segoe UI", size), justify="left", wraplength=int(330 * big))
     head = tk.Frame(left, bg=BG); head.pack(anchor="w")
     try:
         logo = tk.PhotoImage(file=os.path.join(HERE, "site", "icon-192.png")); small = logo.subsample(4)
@@ -323,7 +325,7 @@ def window(cfg, address):
     def press():
         if updater.state["busy"]:
             return
-        job = (lambda: updater.run(Web.site_url, lambda: os._exit(0))) if updater.state["new"] else (lambda: updater.check(Web.site_url, BUILD))
+        job = (lambda: updater.run(Web.site_url, HERE, RUNTIME, lambda: os._exit(0))) if updater.state["new"] else (lambda: updater.check(Web.site_url, BUILD))
         threading.Thread(target=job, daemon=True).start()
     upd.config(command=press)
     lights = [text("") for _ in range(3)]
@@ -340,7 +342,7 @@ def window(cfg, address):
     tk.Button(box, text="OK", command=accept).pack(side="left", padx=6)
     qr = tk.Frame(left, bg=BG); qr.pack(anchor="w", pady=(12, 0))
     text("iPad або телефон: наведи камеру на код.\nПристрій має бути в тому ж Wi-Fi.", 10, DIM, qr).pack(anchor="w", pady=(0, 6))
-    q = qrcode.QRCode(border=3); q.add_data(address); q.make(); m = q.get_matrix(); px = max(4, 220 // len(m))
+    q = qrcode.QRCode(border=3); q.add_data(address); q.make(); m = q.get_matrix(); px = max(4, int(220 * big) // len(m))
     cv = tk.Canvas(qr, width=px * len(m), height=px * len(m), bg="white", highlightthickness=0); cv.pack(anchor="w")
     for y, line in enumerate(m):
         for x, on in enumerate(line):
@@ -379,8 +381,8 @@ def window(cfg, address):
     def tick():
         u = updater.state
         said = {"latest": f"Версія {BUILD}, найновіша", "offline": f"Версія {BUILD}. Перевірити оновлення", "restart": "Перезапускаю…",
-                "again": "Не докачалося. Натисни ще раз", "failed": "Не вийшло замінити файл. Скачай з GitHub"}.get(u["text"], f"Завантажую {u['text']}" if u["busy"] else f"Версія {BUILD}")
-        go = bool(u["new"]) and not u["busy"] and u["text"] not in ("again", "failed")
+                "again": "Не докачалося. Натисни ще раз", "failed": "Не вийшло оновити. Натисни ще раз", "full": "Потрібна повна нова версія з GitHub"}.get(u["text"], f"Завантажую {u['text']}" if u["busy"] else f"Версія {BUILD}")
+        go = bool(u["new"]) and not u["busy"] and u["text"] not in ("again", "failed", "full")
         upd.config(text=f"Оновити до версії {u['new']}" if go else said, bg=GOOD if go else SEL, fg="#0c1f12" if go else DIM)
         c = live.get("check")
         check.config(text="Повернись у гру…" if c in ("wait", "now") else "Готово: файли на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
@@ -423,8 +425,11 @@ def trouble(text):
 
 
 def main():
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # before any window: true pixels on scaled 2K and 4K screens
     if "--selftest" in sys.argv:
-        import grpc, qrcode, tkinter  # noqa: F401 - must be inside the finished program
+        import grpc, qrcode, tkinter  # noqa: F401 - must be in the package
         load_stream()
         sys.exit(selftest())
     mimetypes.add_type("text/javascript", ".js")
@@ -448,7 +453,7 @@ def main():
             if not already_running():
                 break
             time.sleep(0.5)
-        threading.Thread(target=updater.tidy, daemon=True).start()
+        threading.Thread(target=updater.tidy, args=(HERE,), daemon=True).start()
     if already_running():  # a second start only opens the page
         import webbrowser
         webbrowser.open(f"http://localhost:{PORT}/")
@@ -460,7 +465,7 @@ def main():
     for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ()), (Web.refresh, ()), (updater.watch, (Web.site_url, BUILD))):
         threading.Thread(target=target, args=args, daemon=True).start()
     if "--update-now" in sys.argv:  # used by the build check
-        updater.run(Web.site_url, lambda: os._exit(0))
+        updater.run(Web.site_url, HERE, RUNTIME, lambda: os._exit(0))
     window(cfg, f"http://{lan_ip()}:{PORT}/?k={cfg['key']}")
 
 

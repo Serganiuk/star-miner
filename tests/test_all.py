@@ -114,7 +114,7 @@ assert json.load(open(helper.CFG))["fits"]=={"MISC Prospector":{"laser":"Helix I
 print("web OK")
 
 from unittest.mock import MagicMock
-tk=MagicMock();tk.TclError=RuntimeError;tk.Tk.return_value.after=lambda *a:None;box=tk.Frame.return_value;box.winfo_ismapped.return_value=False;tk.Entry.return_value.get.return_value=" abc "
+tk=MagicMock();tk.Tk.return_value.winfo_fpixels.return_value=96.0;tk.TclError=RuntimeError;tk.Tk.return_value.after=lambda *a:None;box=tk.Frame.return_value;box.winfo_ismapped.return_value=False;tk.Entry.return_value.get.return_value=" abc "
 qr=MagicMock();qr.QRCode.return_value.get_matrix.return_value=[[True,False]]*2
 sys.modules.update(tkinter=tk,qrcode=qr);helper.CFG=t+"/cfg.json";cfg={}
 helper.window(cfg,"http://x");tk.Entry.return_value.bind.call_args[0][1]();assert cfg["pass"]=="abc" and json.load(open(helper.CFG))["pass"]=="abc"
@@ -153,16 +153,27 @@ assert sorted(c["k"] for c in Q["contacts"])==["lindinium","torite"] and all(150
 print("ore names on screen OK")
 
 import updater,hashlib,http.server,functools
-u=t+"/upd";os.makedirs(u);nb=os.urandom(600000);open(u+"/StarMinerHelper.exe","wb").write(nb)
-open(u+"/version.json","w").write(json.dumps(dict(build=9,sha256=hashlib.sha256(nb).hexdigest(),size=len(nb))))
+import zipfile
+u=t+"/upd";os.makedirs(u)
+def pack(files):
+    with zipfile.ZipFile(u+"/app.zip","w") as z:
+        for k,v in files.items(): z.writestr(k,v)
+    nb=open(u+"/app.zip","rb").read();open(u+"/app.json","w").write(json.dumps(dict(build=9,runtime=1,sha256=hashlib.sha256(nb).hexdigest(),size=len(nb))))
+pack({"helper.py":"new","site/index.html":"n"})
 hs=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(type("Q",(http.server.SimpleHTTPRequestHandler,),{"log_message":lambda *a:None}),directory=u));threading.Thread(target=hs.serve_forever,daemon=True).start()
 assert updater.base("https://Serganiuk.github.io/star-miner/")=="https://github.com/Serganiuk/star-miner/releases/download/helper/"
 os.environ["STAR_MINER_UPDATE_TEST"]="https://evil.example/";assert "evil" not in updater.base("https://a.github.io/b/")
 os.environ["STAR_MINER_UPDATE_TEST"]=f"http://127.0.0.1:{hs.server_port}/";updater.check("x",9);assert updater.state["new"]==0;updater.check("x",8);assert updater.state["new"]==9
-ex=t+"/prog.exe";open(ex,"wb").write(b"old");updater.fetch("x",ex+".new");updater.swap(ex,ex+".new");assert open(ex,"rb").read()==nb and open(ex+".old","rb").read()==b"old"
-open(u+"/StarMinerHelper.exe","ab").write(b"!")
-try: updater.fetch("x",ex+".new");assert 0
-except ValueError: assert not os.path.exists(ex+".new")
+ap=t+"/P/app";os.makedirs(ap);open(ap+"/helper.py","w").write("old");open(ap+"/gone","w").write("x")
+updater.fetch("x",ap+".zip");updater.swap(ap,ap+".zip");assert open(ap+"/helper.py").read()=="new" and not os.path.exists(ap+"/gone");updater.tidy(ap);assert os.listdir(t+"/P")==["app"]
+for bad in ({"../evil.txt":"x","helper.py":"n"},{"readme":"x"}):
+    pack(bad);updater.fetch("x",ap+".zip")
+    try: updater.swap(ap,ap+".zip");assert 0
+    except RuntimeError: assert open(ap+"/helper.py").read()=="new" and not os.path.exists(t+"/P/evil.txt")
+q=[];updater.run("x",ap,2,lambda:q.append(1));assert updater.state["text"]=="full" and not q
+open(u+"/app.zip","ab").write(b"!")
+try: updater.fetch("x",ap+".zip");assert 0
+except ValueError: assert not os.path.exists(ap+".zip")
 def snap(o):
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(f"http://127.0.0.1:{port}/check",data=b"",headers={"Origin":o}),timeout=5) as r: return r.status

@@ -3,42 +3,80 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["helper/**", "site/*", ".github/workflows/helper.yml"]
+    paths: ["helper/**", "site/*", "packaging/**", ".github/workflows/helper.yml"]
 permissions:
   contents: write
+concurrency:
+  group: helper
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run: { shell: bash }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install grpcio grpcio-tools protobuf pyinstaller pillow winocr qrcode
-      - name: Compile the official telemetry protocol from Cloud Imperium
+      - name: Put together the app folder
         run: |
+          pip install grpcio-tools
           git clone --depth 1 https://github.com/cig-oss/sc-stardeck-plugin.git cig
           P=cig/crates/sc-telemetry-proto/proto
-          python -m grpc_tools.protoc -I "$P" --include_imports --descriptor_set_out=helper/telemetry.binpb $(find "$P" -name '*.proto')
-          { cat NOTICE.md; echo; for f in cig/LICENSE cig/NOTICE cig/THIRD_PARTY_NOTICES.txt cig/LICENSES/*; do [ -f "$f" ] && { echo "==== $f"; cat "$f"; echo; }; done; } > helper/NOTICES.txt
-          head -4 cig/LICENSE; ls cig/LICENSES
-          echo "$GITHUB_RUN_NUMBER" > helper/build.txt
-          echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" > helper/site_url.txt
-      - run: python -c "from PIL import Image; Image.open('site/icon-512.png').save('app.ico', sizes=[(16,16),(32,32),(48,48),(256,256)])"
-      - run: pyinstaller --icon app.ico --onefile --windowed --name StarMinerHelper --add-data "helper/telemetry.binpb;." --add-data "helper/site_url.txt;." --add-data "helper/build.txt;." --add-data "site;site" --add-data "LICENSE;." --add-data "helper/NOTICES.txt;." --collect-all winocr --collect-all winrt helper/helper.py
+          mkdir -p dist/StarMiner/app
+          cp helper/*.py dist/StarMiner/app/ && cp -r site dist/StarMiner/app/site && cp LICENSE dist/StarMiner/app/
+          python -m grpc_tools.protoc -I "$P" --include_imports --descriptor_set_out=dist/StarMiner/app/telemetry.binpb $(find "$P" -name '*.proto')
+          { cat NOTICE.md; echo; for f in cig/LICENSE cig/NOTICE cig/THIRD_PARTY_NOTICES.txt cig/LICENSES/*; do [ -f "$f" ] && { echo "==== $f"; cat "$f"; echo; }; done; } > dist/StarMiner/app/NOTICES.txt
+          echo "$GITHUB_RUN_NUMBER" > dist/StarMiner/app/build.txt
+          echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" > dist/StarMiner/app/site_url.txt
+      - name: Add the official signed Python with the libraries
+        run: |
+          SRC=$(python -c "import sys; print(sys.base_prefix)" | tr '\\' '/')
+          D=dist/StarMiner/python; mkdir -p "$D"
+          cp "$SRC"/pythonw.exe "$SRC"/python.exe "$SRC"/*.dll "$SRC"/LICENSE.txt "$D"/
+          cp -r "$SRC"/DLLs "$SRC"/tcl "$D"/
+          mkdir "$D"/Lib && (cd "$SRC"/Lib && tar --exclude=site-packages --exclude=test --exclude=__pycache__ --exclude=idlelib --exclude=ensurepip --exclude=lib2to3 --exclude=turtledemo -cf - .) | tar -xf - -C "$D"/Lib
+          python -m pip install --no-compile --target "$D"/Lib/site-packages grpcio protobuf pillow winocr qrcode
+          cp "packaging/Star Miner.cmd" dist/StarMiner/
+          du -sh dist/StarMiner/*
+      - name: Check signatures and scan with Microsoft Defender
+        shell: pwsh
+        run: |
+          foreach ($f in 'python.exe','pythonw.exe') {
+            $s = Get-AuthenticodeSignature "dist/StarMiner/python/$f"; "$f $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$f is not signed" }
+          }
+          (cd dist && Compress-Archive -Path StarMiner -DestinationPath StarMiner.zip) 
+          Compress-Archive -Path dist/StarMiner/app/* -DestinationPath dist/app.zip
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $mp -SignatureUpdate | Out-Host
+          # proof that the scanner works here: the harmless standard test text must be caught
+          $t = Join-Path $env:RUNNER_TEMP 'probe'; New-Item -ItemType Directory -Force $t | Out-Null
+          $x = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          try { [IO.File]::WriteAllText("$t\probe.txt", $x) } catch { 'probe blocked at once' }
+          & $mp -Scan -ScanType 3 -File $t -DisableRemediation | Out-Host; "probe scan exit code $LASTEXITCODE (2 = caught)"
+          & $mp -Scan -ScanType 3 -File (Resolve-Path dist/StarMiner).Path -DisableRemediation | Out-Host; $a = $LASTEXITCODE
+          & $mp -Scan -ScanType 3 -File (Resolve-Path dist/StarMiner.zip).Path -DisableRemediation | Out-Host; $b = $LASTEXITCODE
+          "package scan exit codes: folder $a, zip $b (0 = clean)"
+          if ($a -ne 0 -or $b -ne 0) { throw 'Defender does not like the package' }
+          exit 0
       - name: Check screen reading
-        run: ./dist/StarMinerHelper.exe --selftest
+        run: |
+          cp -r dist/StarMiner run && cd run   # the copies in dist stay untouched
+          ./python/python.exe -s -E app/helper.py --selftest
       - name: Start the program, check that it answers, and photograph its window
         run: |
-          ./dist/StarMinerHelper.exe & sleep 15
-          curl -sf http://127.0.0.1:8787/live
+          cmd //c "run\Star Miner.cmd"; sleep 12
+          curl -sf http://127.0.0.1:8787/live | cut -c1-200
           curl -sf http://127.0.0.1:8787/ | grep -q art.js
-          ./dist/StarMinerHelper.exe & sleep 12   # a second start must not make a second program
+          cmd //c "run\Star Miner.cmd"; sleep 8   # a second start must not make a second program
           test "$(netstat -ano | grep -c "0.0.0.0:8787 .*LISTENING")" = 1
           curl -sf http://127.0.0.1:8787/data/db.json | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['mining']['ores'])>20; print(len(d['mining']['ores']),'ores')"
+          pip install -q pillow
           python - <<'PY'
-          import ctypes, os
+          import ctypes, os, time
           from ctypes import wintypes
           from PIL import ImageGrab
           ctypes.windll.shcore.SetProcessDpiAwareness(2)
@@ -49,37 +87,42 @@ jobs:
           u.SetForegroundWindow(h)
           r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
           print("window", r.left, r.top, r.right, r.bottom, "screen", u.GetSystemMetrics(0), u.GetSystemMetrics(1))
-          import time; time.sleep(1)
+          time.sleep(1)
           os.makedirs("docs", exist_ok=True)
-          ImageGrab.grab().crop((max(r.left, 0), max(r.top, 0), r.right, r.bottom)).save("docs/window.png")
+          ImageGrab.grab().crop((max(r.left, 0), max(r.top, 0), min(r.right, u.GetSystemMetrics(0)), r.bottom)).save("docs/window.png")
           PY
-          taskkill //F //IM StarMinerHelper.exe || true
-          git config user.name "star-miner-bot"; git config user.email "actions@users.noreply.github.com"
+          taskkill //F //IM pythonw.exe || true
           cp docs/window.png /tmp/window.png
+      - name: Check that the program can update itself
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, re
+          b = open("dist/app.zip", "rb").read()
+          runtime = int(re.search(r"^RUNTIME = (\d+)", open("helper/helper.py", encoding="utf-8").read(), re.M)[1])
+          json.dump({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "runtime": runtime, "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}, open("dist/app.json", "w"))
+          PY
+          echo 1 > run/app/build.txt; echo old > run/app/left-from-old.txt
+          python -m http.server 8901 -d dist --bind 127.0.0.1 & sleep 2
+          STAR_MINER_UPDATE_TEST=http://127.0.0.1:8901/ ./run/python/pythonw.exe -s run/app/helper.py --update-now & sleep 40
+          ls run run/app
+          test ! -e run/app/left-from-old.txt && test ! -e run/app.old
+          curl -sf http://127.0.0.1:8787/live | grep "\"build\": $GITHUB_RUN_NUMBER,"  | cut -c1-60
+          taskkill //F //IM pythonw.exe || true
+      - name: Publish the download
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view helper >/dev/null 2>&1 || gh release create helper --title "Star Miner (Windows)" --notes "x"
+          gh release edit helper --title "Star Miner (Windows)" --notes "Download StarMiner.zip, unpack it (right click, Extract All) and start 'Star Miner.cmd'. Later versions install with the update button inside the program."
+          gh release upload helper dist/StarMiner.zip dist/app.zip --clobber
+          gh release upload helper dist/app.json --clobber
+          gh release delete-asset helper StarMinerHelper.exe --yes 2>/dev/null || true
+          gh release delete-asset helper version.json --yes 2>/dev/null || true
+      - name: Save the picture of the window
+        run: |
+          git config user.name "star-miner-bot"; git config user.email "actions@users.noreply.github.com"
           for try in 1 2 3; do
             git fetch -q origin main && git reset -q --hard origin/main
             mkdir -p docs && cp /tmp/window.png docs/window.png && git add docs/window.png
             git commit -qm "Update the picture of the program window" || break
             git push -q origin HEAD:main && break
           done
-      - name: Check that the program can update itself
-        run: |
-          python - <<'PY'
-          import hashlib, json, os
-          b = open("dist/StarMinerHelper.exe", "rb").read()
-          json.dump({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}, open("dist/version.json", "w"))
-          PY
-          mkdir -p upd && cp dist/StarMinerHelper.exe upd/ && echo old >> upd/StarMinerHelper.exe   # differs from the published file
-          python -m http.server 8901 -d dist --bind 127.0.0.1 & sleep 2
-          STAR_MINER_UPDATE_TEST=http://127.0.0.1:8901/ ./upd/StarMinerHelper.exe --update-now & sleep 45
-          ls -la upd
-          cmp upd/StarMinerHelper.exe dist/StarMinerHelper.exe
-          test ! -e upd/StarMinerHelper.exe.old
-          curl -sf http://127.0.0.1:8787/live | grep -o '"build": [0-9]*'
-          taskkill //F //IM StarMinerHelper.exe || true
-      - name: Publish the download
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh release view helper >/dev/null 2>&1 || gh release create helper --title "Star Miner Helper (Windows)" --notes "Telemetry helper for Star Citizen 5.0+"
-          gh release upload helper dist/StarMinerHelper.exe --clobber
-          gh release upload helper dist/version.json --clobber

@@ -1,5 +1,5 @@
 """Replaces the program with the newest official build when the person presses the button."""
-import hashlib, json, os, subprocess, sys, time, urllib.request
+import hashlib, json, os, shutil, subprocess, sys, time, urllib.request, zipfile
 from urllib.parse import urlsplit
 
 state = {"text": "", "new": 0, "busy": False}
@@ -15,10 +15,10 @@ def base(site_url):
 
 
 def newest(site_url):
-    rq = urllib.request.Request(base(site_url) + "version.json", headers={"Cache-Control": "no-cache"})
+    rq = urllib.request.Request(base(site_url) + "app.json", headers={"Cache-Control": "no-cache"})
     with urllib.request.urlopen(rq, timeout=15) as r:
         v = json.load(r)
-    return {"build": int(v["build"]), "sha256": str(v["sha256"]).lower(), "size": int(v["size"])}
+    return {"build": int(v["build"]), "sha256": str(v["sha256"]).lower(), "size": int(v["size"]), "runtime": int(v["runtime"])}
 
 
 def watch(site_url, build):
@@ -42,9 +42,9 @@ def fetch(site_url, target, progress=lambda p: None):
     """Downloads to target; raises unless the file is complete and matches the published fingerprint."""
     v = newest(site_url)
     h, n = hashlib.sha256(), 0
-    with urllib.request.urlopen(base(site_url) + "StarMinerHelper.exe", timeout=30) as r, open(target, "wb") as f:
+    with urllib.request.urlopen(base(site_url) + "app.zip", timeout=30) as r, open(target, "wb") as f:
         while True:
-            b = r.read(262144)
+            b = r.read(131072)
             if not b:
                 break
             f.write(b); h.update(b); n += len(b); progress(min(99, n * 100 // max(1, v["size"])))
@@ -54,32 +54,39 @@ def fetch(site_url, target, progress=lambda p: None):
     return v
 
 
-def swap(exe, new):
-    """Windows lets a running program be renamed, so the new file takes over the old name and the shortcut keeps working."""
-    old = exe + ".old"
-    if os.path.exists(old):
-        os.remove(old)
-    os.rename(exe, old)
+def swap(app, archive):
+    """Unpacks next to the app folder, then the two folders change places. Python itself is never touched."""
+    new, old = app + ".new", app + ".old"
+    for d in (new, old):
+        shutil.rmtree(d, ignore_errors=True)
+    with zipfile.ZipFile(archive) as z:
+        root = os.path.realpath(new)
+        for n in z.namelist():
+            if not os.path.realpath(os.path.join(new, n)).startswith(root + os.sep):
+                raise RuntimeError("unsafe path in the archive")
+        z.extractall(new)
+    if not os.path.isfile(os.path.join(new, "helper.py")):
+        raise RuntimeError("the archive is not the app")
+    os.rename(app, old)
     try:
-        os.rename(new, exe)
+        os.rename(new, app)
     except OSError:
-        os.rename(old, exe)
+        os.rename(old, app)
         raise
 
 
-def run(site_url, quit_program):
+def run(site_url, app, runtime, quit_program):
     """In a thread: download, check, swap, start the new one, leave."""
-    exe = sys.executable
     state.update(busy=True, text="0%")
+    pack = app + ".zip"
     try:
-        if not getattr(sys, "frozen", False):
-            raise RuntimeError("not a built program")
-        fetch(site_url, exe + ".new", lambda p: state.update(text=f"{p}%"))
-        swap(exe, exe + ".new")
+        if newest(site_url)["runtime"] != runtime:
+            return state.update(busy=False, text="full")  # needs newer libraries: the whole program once more
+        os.chdir(os.path.dirname(app))
+        fetch(site_url, pack, lambda p: state.update(text=f"{p}%"))
+        swap(app, pack)
         state["text"] = "restart"
-        env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
-        env.pop("STAR_MINER_UPDATE_TEST", None)
-        subprocess.Popen([exe, "--updated"], env=env, close_fds=True, cwd=os.path.dirname(exe))
+        subprocess.Popen([sys.executable, "-s", "-E", os.path.join(app, "helper.py"), "--updated"], close_fds=True, cwd=os.path.dirname(app))
         quit_program()
     except ValueError:
         state.update(busy=False, text="again")
@@ -87,12 +94,7 @@ def run(site_url, quit_program):
         state.update(busy=False, text="failed", why=str(e)[:80])
 
 
-def tidy():
-    for tail in (".old", ".new"):
-        for _ in range(20):
-            try:
-                if os.path.exists(sys.executable + tail):
-                    os.remove(sys.executable + tail)
-                break
-            except OSError:
-                time.sleep(0.5)
+def tidy(app):
+    shutil.rmtree(app + ".old", ignore_errors=True)
+    if os.path.exists(app + ".zip"):
+        os.remove(app + ".zip")

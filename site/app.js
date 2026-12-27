@@ -260,7 +260,7 @@ function snapBox(d) {
   return `<div class="box snap"><p><button class="btn" data-act="snap">${t(c === 'now' || c === 'wait' ? 'snapWait' : 'snap')}</button></p>${c === 'done' ? `<p>${t('snapDone')}</p><img alt="" src="check.jpg?${L.snap || 0}">` : `<p class="dim small">${t(c === 'fail' ? 'snapFail' : 'snapWhy')}</p>`}</div>`;
 }
 function vLive() {
-  const d = L.data; if (!L.on) return `<h1>${t('connect')}</h1><p>${t('liveintro')}</p><p><button class="btn main" data-act="connect">${t('connect')}</button></p>${repo() ? `<p><a class="ore" href="${repo()}/releases/download/helper/StarMinerHelper.exe">${t('get')}</a></p>` : ''}`;
+  const d = L.data; if (!L.on) return `<h1>${t('connect')}</h1><p>${t('liveintro')}</p><p><button class="btn main" data-act="connect">${t('connect')}</button></p>${repo() ? `<p><a class="ore" href="${repo()}/releases/download/helper/StarMiner.zip">${t('get')}</a></p>` : ''}`;
   const stop = local() ? '' : `<button class="back" data-act="disconnect">${t('stop')}</button>`;
   if (!d) return `<p>${t('off')}</p>${stop}`;
   const rock = fresh(d.rock, 180), sig = on('signal') ? fresh(d.signal, 120) : null, l = liveLoc(d), eyesErr = /^error/.test(d.eyes || '');
