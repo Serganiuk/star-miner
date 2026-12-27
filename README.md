@@ -1,0 +1,2 @@
+# star-miner
+Mining StarCitizen
