@@ -67,6 +67,39 @@ class Ledger:
             return bool(grown)
 
 
+    def add(self, ores, key, now=None):
+        """The button "mined": the player says that this rock is in the hold. key: the same press never counts twice."""
+        now = now or time.time()
+        with self.lock:
+            s = self._session(now)
+            log = s.setdefault("adds", [])
+            if any(x["id"] == key for x in log):
+                return False
+            for k, v in ores.items():
+                s["ores"][k] = round(s["ores"].get(k, 0) + v, 2)
+            log.append({"id": key, "at": int(now), "ores": ores})
+            self.rev += 1
+            self.save()
+            return True
+
+    def undo(self, now=None):
+        """Takes back the last press of this session."""
+        now = now or time.time()
+        with self.lock:
+            s = self._session(now)
+            if not s.get("adds"):
+                return False
+            for k, v in s["adds"].pop()["ores"].items():
+                left = round(s["ores"].get(k, 0) - v, 2)
+                if left > 0.005:
+                    s["ores"][k] = left
+                else:
+                    s["ores"].pop(k, None)
+            self.rev += 1
+            self.save()
+            return True
+
+
 class Fuse:
     """The countdown of volatile ore. Starts when Quantainium shows up in the hold with the shortest time players report,
     and follows the game's own clock as soon as a running mm:ss countdown is read from the screen."""

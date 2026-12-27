@@ -333,13 +333,31 @@ class Web(BaseHTTPRequestHandler):
             time.sleep(600)
 
     def do_POST(self):
-        """The snapshot button on the iPad. Only pages served from here may press it."""
+        """The buttons on the iPad: snapshot, mined, undo. Only pages served from here may press them."""
         same = urlsplit(self.headers.get("Origin") or "").netloc == self.headers.get("Host")
+        path = urlsplit(self.path).path
         self.close_connection = True
-        if not self.allowed_host() or not self.may_enter() or not same or urlsplit(self.path).path != "/check":
+        if not self.allowed_host() or not self.may_enter() or not same or path not in ("/check", "/mined", "/undo"):
             return self.reply(403)
-        live["check"] = "now"
-        self.reply(200, b"{}")
+        if path == "/check":
+            live["check"] = "now"
+            return self.reply(200, b"{}")
+        try:
+            if path == "/mined":
+                size = int(self.headers.get("Content-Length") or 0)
+                got = json.loads(self.rfile.read(size)) if 0 < size < 5000 else {}
+                ores = {str(k): round(float(v), 2) for k, v in got["ores"].items()}
+                if not 0 < len(ores) <= 12 or not all(0 < v <= 5000 and 1 < len(k) < 40 and k.replace(" ", "").replace("(", "").replace(")", "").isalnum() for k, v in ores.items()):
+                    return self.reply(400)
+                ok = book.add(ores, str(got["id"])[:40])
+            else:
+                ok = book.undo()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.reply(400)
+        except OSError:
+            return self.reply(500)
+        live["mined"] = book.rev
+        self.reply(200, json.dumps({"ok": ok}).encode())
 
     def do_GET(self):
         if not self.allowed_host():

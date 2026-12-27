@@ -177,6 +177,8 @@ assert B.put("P",H(9,iron=5,gold=4),1060) and not B.put("P",H(9,iron=50,gold=4),
 B.put("P",H(0),1080);assert B.put("P",H(2,gold=2),1090) and B.data["sessions"][-1]["ores"]=={"gold":6}  # selling takes nothing away
 B.playing(1150);assert len(B.data["sessions"])==1;B.playing(1300);assert len(B.data["sessions"])==2  # the game was closed: a new session
 assert ledger.Ledger(t0_).data["sessions"][0]["ores"]=={"gold":6}
+U=ledger.Ledger(t+"/add.json");assert U.add({"torite":38.7},"a",100) and not U.add({"torite":38.7},"a",101) and U.add({"torite":1.3,"tungsten":2},"b",102) and U.data["sessions"][-1]["ores"]=={"torite":40.0,"tungsten":2}
+assert U.undo(103) and U.data["sessions"][-1]["ores"]=={"torite":38.7} and U.undo(104) and U.data["sessions"][-1]["ores"]=={} and not U.undo(105)
 Z=ledger.Fuse();assert Z.hold({"iron":1},0.1) is None;a=Z.hold({"quantainium":3},100);assert a["until"]==1000 and not a["exact"]
 Z.clock(["21:30","12:00"],110);assert not Z.state["exact"];Z.clock(["21:22","12:00"],118);assert Z.state["exact"] and abs(Z.state["until"]-1400)<=1;assert Z.hold({"iron":1},200) is None
 # the panel exactly as the game wrote it on 27 December 2026
