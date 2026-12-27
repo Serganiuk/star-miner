@@ -170,10 +170,17 @@ class Web(BaseHTTPRequestHandler):
     @classmethod
     def database(cls):
         if time.time() - Web.cache[0] > 600:
-            try:
-                with urllib.request.urlopen(cls.site_url + "data/db.json", timeout=15) as r:
-                    Web.cache = (time.time(), r.read())
-            except Exception:
+            u = urlsplit(cls.site_url)  # the site first, then the same file straight from the repository
+            for url in (cls.site_url + "data/db.json", f"https://raw.githubusercontent.com/{u.netloc.split('.')[0]}{u.path.rstrip('/')}/main/site/data/db.json"):
+                try:
+                    with urllib.request.urlopen(url, timeout=15) as r:
+                        body = r.read()
+                    if json.loads(body).get("mining"):
+                        Web.cache = (time.time(), body)
+                        break
+                except Exception:
+                    continue
+            else:
                 if not Web.cache[1]:
                     with open(os.path.join(HERE, "site", "data", "db.json"), "rb") as f:
                         return f.read()

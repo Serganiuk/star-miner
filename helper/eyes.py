@@ -130,7 +130,7 @@ def known(db, place):
     pick = [rocks[i] for i in idx] if idx else rocks
     sigs = {(r["k"], r["sig"], max((r.get("cl") or [1, 1])[1] or 1, 8)) for r in pick if r.get("sig")}
     if not idx:
-        sigs |= {(o["k"], o["sig"], 8) for o in ores if o.get("sig")}
+        sigs |= {(o["k"], o["sig"], 8) for o in ores if o.get("sig") and o["k"] not in {r["k"] for r in rocks}}
     return names, sorted(sigs)
 
 

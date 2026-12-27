@@ -62,7 +62,7 @@ function vRocks() {
 function rockResults() {
   const q = S.q.trim().toLowerCase();
   if (/^\d[\d\s.,]*$/.test(q)) {
-    const pool = [...db.mining.rocks, ...db.mining.ores.map(o => ({ n: o.name, k: o.k, sig: o.sig }))], hits = Calc.bySignature(val(q.replace(/[.,]/g, '')), pool), seen = new Set();
+    const pool = [...db.mining.rocks, ...db.mining.ores.filter(o => !db.mining.rocks.some(r => r.k === o.k)).map(o => ({ n: o.name, k: o.k, sig: o.sig }))], hits = Calc.bySignature(val(q.replace(/[.,]/g, '')), pool), seen = new Set();
     const rows = hits.filter(h => { const r = pool[h.i], k = r.k + h.count; if (seen.has(k)) return false; seen.add(k); return true; });
     return rows.length ? `<ul class="list">${rows.map(h => { const r = pool[h.i]; return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}"><span><b>${esc(r.n)}</b><br><span class="dim small">${h.count} × ${n0(r.sig)}</span></span><span class="end">${h.count} <span class="dim small">${t('stones')}</span></span></button></li>`; }).join('')}</ul>` : `<p>${t('nosig')}</p>`;
   }
@@ -87,7 +87,7 @@ function vOre(k) {
   return `<button class="back" data-act="back">${t('back')}</button><h1>${esc(o.name)}</h1>
   ${top ? `<p><b class="ore num" style="font-size:22px">${n0(top[1])} aUEC</b> <span class="dim">${t('perscu')}, ${esc(term(top[0]).n)}, ${esc(term(top[0]).s)}</span></p>` : ''}
   ${p.volatile ? `<p class="bad">${t('volatile')}</p>` : ''}
-  ${facts([[t('res'), pctRes(o.res)], [t('inst'), o.inst], [t('sig'), (o.sig || (rocks[0] && rocks[0][0].sig)) ? n0(o.sig || rocks[0][0].sig) : null], [t('tier'), o.tier && esc(o.tier)], [t('how'), esc([...new Set(o.methods.map(methodLabel))].join(', '))], [t('dens'), o.density]])}
+  ${facts([[t('res'), pctRes(o.res)], [t('inst'), o.inst], [t('sig'), ((rocks[0] && rocks[0][0].sig) || o.sig) ? n0((rocks[0] && rocks[0][0].sig) || o.sig) : null], [t('tier'), o.tier && esc(o.tier)], [t('how'), esc([...new Set(o.methods.map(methodLabel))].join(', '))], [t('dens'), o.density]])}
   ${isShip ? `<button class="btn main" data-act="calcore" data-v="${esc(k)}">${t('openCalc')}</button>` : ''}
   <div class="cols"><section><h2>${p.raw.length ? t('sellref') : t('sellgem')}</h2>${p.ref.length ? sellList('ref' + k, p.ref) : `<p class="dim">${t('noprice')}</p>`}
   ${p.raw.length ? `<h2>${t('sellraw')}</h2>${sellList('raw' + k, p.raw)}` : ''}
@@ -116,7 +116,7 @@ const inp = (k, label, extra = '') => `<label>${label}<input data-c="${k}" input
 const sel = (k, label, opts, cur) => `<label>${label}<select data-c="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
 const miners = () => db.ships.filter(s => s.type === 'ship');
 function rig() {
-  const ship = miners().find(s => s.name === C.ship) || miners()[0]; let lasers = db.gear.lasers.filter(l => l.size === ship.size);
+  const ship = miners().find(s => s.name === C.ship) || miners()[0]; let lasers = db.gear.lasers.filter(l => l.size === ship.size && (l.n !== 'Hyūn' || ship.fixed === 'Hyūn'));
   if (ship.swap === false && ship.fixed) { const f = lasers.filter(l => l.n.includes(ship.fixed)); if (f.length) lasers = f; }
   const laser = lasers.find(l => l.n === C.laser) || lasers[0], slots = laser ? Math.min(laser.slots, 3) : 0;
   const mods = C.mods.slice(0, slots).map(m => db.gear.modules.find(x => x.n === m)).filter(Boolean);

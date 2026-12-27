@@ -48,13 +48,13 @@ def wiki_all(path, get, **params):
 
 def base(name):
     """'Agricium (Ore)', 'Quantainium (Raw)', 'Raw Ice' -> one key for ore and refined metal."""
-    n = re.sub(r"\s*\((ore|raw|gem|mineral|metal)\)", "", name or "", flags=re.I)
+    n = re.sub(r"\s*\((ore|raw|r|gem|mineral|metal)\)", "", name or "", flags=re.I)
     n = re.sub(r"^raw\s+|\s+ore$", "", n.strip(), flags=re.I)
     return n.strip().lower()
 
 
 def title(name):
-    n = re.sub(r"\s*\((ore|raw|gem|mineral|metal)\)", "", name or "", flags=re.I)
+    n = re.sub(r"\s*\((ore|raw|r|gem|mineral|metal)\)", "", name or "", flags=re.I)
     return re.sub(r"^raw\s+|\s+ore$", "", n.strip(), flags=re.I).strip()
 
 
@@ -119,6 +119,8 @@ def build_mining(get):
     ores, loc_ids = {}, {}
     for c in wiki_all("commodities", get, **{"filter[kind]": "mineable", "page[size]": 20}):
         k = base(c["name"])
+        if not k:
+            continue
         o = {"k": k, "name": title(c["name"]), "tier": c.get("tier"), "sig": c.get("signature"), "inst": c.get("instability"),
              "res": c.get("resistance"), "density": c.get("density_g_per_cc"), "methods": c.get("methods") or [],
              "systems": [s.replace(" System", "") for s in c.get("systems") or []]}
@@ -179,13 +181,15 @@ def build_gear(get):
         if not pw.get("max") or re.search(r"test|mpuv|template", cls, re.I):
             continue
         name = re.sub(r"\s*(Mining Laser)?\s*(\(\d+\))?$", "", it["name"])
+        if "_" in name:  # no proper name in the source yet
+            name = "Hyūn" if "hyun" in name.lower() else name.replace("_", " ")
         lasers.setdefault(name, {"n": name, "size": it.get("size"), "min": pw.get("min"), "max": pw["max"], "ext": ml.get("extraction_throughput"),
                                  "opt": ml.get("optimal_range"), "rng": ml.get("maximum_range"), "slots": ml.get("module_slots") or 0,
                                  "mod": ml.get("modifiers") or {}, "shops": shops(it)})
     for kind, flt in (("module", {"filter[type]": "MiningModifier"}), ("gadget", {"filter[classification]": "Mining.Gadget"})):
         for it in wiki_all("items", get, **flt, **{"page[size]": 25}):
             mm = it.get("mining_modifier") or {}
-            if not mm or re.search(r"test|template", it.get("class_name") or "", re.I):
+            if not mm or not (mm.get("modifier_map") or mm.get("power_modifier")) or re.search(r"test|template", it.get("class_name") or "", re.I):
                 continue
             name = re.sub(r"\s*Module$", "", it["name"])
             is_gadget = "Gadget" in (it.get("classification") or "") or mm.get("item_type") == "Gadget"

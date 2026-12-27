@@ -28,7 +28,7 @@
   const score = r => (r.ratio < 1 ? r.ratio * 100 - 1000 : 0) + Math.min(r.ratio, 1.6) * 60 - Math.min(r.inst, 1000) / 12 + Math.min(r.win, 2.5) * 12;
   // best equipment for the rock; one entry per laser
   function recommend(rock, ship, heads, db) {
-    let lasers = db.lasers.filter(l => l.size === ship.size);
+    let lasers = db.lasers.filter(l => l.size === ship.size && (l.n !== 'Hyūn' || ship.fixed === 'Hyūn'));
     if (ship.swap === false && ship.fixed) { const f = lasers.filter(l => l.n.includes(ship.fixed)); if (f.length) lasers = f; }
     const out = [];
     for (const laser of lasers) {
@@ -60,7 +60,7 @@
       if (!r.sig) return;
       const max = Math.max((r.cl && r.cl[1]) || 1, 10);
       const c = Math.round(n / r.sig);
-      if (c >= 1 && c <= max) { const off = Math.abs(n - c * r.sig) / n; if (off <= 0.004) hits.push({ i, count: c, off }); }
+      if (c >= 1 && c <= max) { const off = Math.abs(n - c * r.sig) / n; if (off <= 0.0015) hits.push({ i, count: c, off }); }
     });
     return hits.sort((a, b) => a.off - b.off || a.count - b.count);
   }
