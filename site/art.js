@@ -1,90 +1,163 @@
-/* All pictures are drawn here by code: rocks, gems, planets, laser, radar. No image files. */
+/* All pictures are made here by code and lit on the graphics card: rocks, gems, planets, laser, scanner. */
 (function (g) {
-  const COLORS = { quantainium:'#ffb52e', savrilium:'#ff6a3d', stileron:'#e0483c', riccite:'#ff7fb0', lindinium:'#b18cff', ouratite:'#c65cff', bexalite:'#4fe0a0', borase:'#6fb7ff', gold:'#ffd34d', taranite:'#3fd6c6', beryl:'#7be88a', agricium:'#5fd0e8', laranite:'#a77bff', tungsten:'#a9b8c4', titanium:'#cfd8dd', torite:'#e58a4a', aslarite:'#8fe0d0', hephaestanite:'#e07a5f', corundum:'#ff5f74', quartz:'#f2e9ff', copper:'#e88a55', tin:'#c9c2b0', iron:'#c76b4a', aluminum:'#d5dee4', silicon:'#8ea4c8', ice:'#bfeaff', hadanite:'#ff6fd0', janalite:'#ffe06a', dolivine:'#9ae05a', aphorite:'#c08bff', beradom:'#ff9d5c', feynmaline:'#5ce0ff', glacosite:'#8ff0ff', carinite:'#ff8a3d', 'carinite (pure)':'#ffa040', jaclium:'#7fffb0', saldynium:'#fff27a', sadaryx:'#ff5cc0' };
+  const COLORS = { quantainium:'#e8932a', savrilium:'#d9542b', stileron:'#a8322b', riccite:'#c9577f', lindinium:'#8a6fd0', ouratite:'#8e3fc0', bexalite:'#37b57e', borase:'#4d8fd0', gold:'#e0a83a', taranite:'#2fa89a', beryl:'#5fbf72', agricium:'#3fa9c4', laranite:'#7d58cc', tungsten:'#8b98a3', titanium:'#aab4ba', torite:'#b8662f', aslarite:'#63b0a4', hephaestanite:'#b5553c', corundum:'#c73a50', quartz:'#d9d2e2', copper:'#c06a3c', tin:'#a8a292', iron:'#8f4a33', aluminum:'#b3bcc2', silicon:'#6e80a0', ice:'#b5dcf0', hadanite:'#d9409f', janalite:'#e8c03a', dolivine:'#74b83a', aphorite:'#9a5fe0', beradom:'#d97a35', feynmaline:'#35b5d6', glacosite:'#6cc9da', carinite:'#d86a2a', 'carinite (pure)':'#e0862e', jaclium:'#4fce86', saldynium:'#d8ca45', sadaryx:'#d63a94' };
   const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const color = k => COLORS[k] || `#${[0, 8, 16].map(b => (110 + ((hash(k) >> b) & 127)).toString(16)).join('')}`;
-  const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), lin = h => rgb(h).map(x => (x / 255) ** 2.2);
+  const color = k => COLORS[k] || `#${[0, 8, 16].map(b => (90 + ((hash(k) >> b) & 127)).toString(16)).join('')}`;
+  const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const dir = r => { const z = r() * 2 - 1, a = r() * 6.283, s = Math.sqrt(1 - z * z); return [Math.cos(a) * s, Math.sin(a) * s, z]; };
-  // a ball of triangles
-  const ball = (() => {
-    const p = (1 + Math.sqrt(5)) / 2; let v = [[-1, p, 0], [1, p, 0], [-1, -p, 0], [1, -p, 0], [0, -1, p], [0, 1, p], [0, -1, -p], [0, 1, -p], [p, 0, -1], [p, 0, 1], [-p, 0, -1], [-p, 0, 1]].map(norm);
-    let f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-    for (let n = 0; n < 2; n++) { const m = {}, mid = (a, b) => { const k = a < b ? a + '_' + b : b + '_' + a; return m[k] ?? (m[k] = v.push(norm(v[a].map((x, i) => (x + v[b][i]) / 2))) - 1); }; f = f.flatMap(([a, b, c]) => { const x = mid(a, b), y = mid(b, c), z = mid(c, a); return [[a, x, z], [b, y, x], [c, z, y], [x, y, z]]; }); }
-    return { v, f };
-  })();
-  const STONE = [116, 112, 106];
-  function face(a, b, c, col, glow) { let n = norm(cross(b.map((x, i) => x - a[i]), c.map((x, i) => x - a[i]))); const m = a.map((x, i) => (x + b[i] + c[i]) / 3); return { p: [a, b, c], n, m, col, glow }; }
-  // parts: [{k, pct}] - coloured faces take up the same share of the surface as the ore takes in the rock
-  function rock(seed, parts) {
-    const r = rng(hash(seed)), cuts = Array.from({ length: 15 }, () => [dir(r), .74 + r() * .24]), bumps = Array.from({ length: 6 }, () => [dir(r), r() * .16 - .06]);
-    const v = ball.v.map(p => { let d = 1.12; for (const [n, h] of cuts) { const c = dot(p, n); if (c > .05) d = Math.min(d, h / c); } for (const [n, h] of bumps) d += h * Math.max(0, dot(p, n)) ** 3; d *= .97 + r() * .05; return [p[0] * d * 1.12, p[1] * d * .92, p[2] * d]; });
-    const faces = ball.f.map(([a, b, c]) => { const s = .82 + r() * .3; return face(v[a], v[b], v[c], STONE.map(x => x * s), 0); });
-    for (const { k, pct } of [...parts].reverse()) {
-      const veins = Array.from({ length: pct > 15 ? 5 : 2 }, () => dir(r)), free = faces.filter(f => !f.glow), col = rgb(color(k));
-      free.map(f => [Math.max(...veins.map(w => dot(norm(f.m), w))) + r() * .1, f]).sort((x, y) => y[0] - x[0]).slice(0, Math.round(faces.length * pct / 100)).forEach(([, f]) => { const s = .8 + r() * .35; f.col = col.map(x => Math.min(255, x * s)); f.glow = 1; });
+  // smooth 3D noise, about -1..1
+  const cell = (x, y, z) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 ^ 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
+  function noise(x, y, z) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = t => t * t * t * (t * (t * 6 - 15) + 10), u = f(x - X), v = f(y - Y), w = f(z - Z), m = (a, b, t) => a + (b - a) * t; const q = k => m(m(cell(X, Y, Z + k), cell(X + 1, Y, Z + k), u), m(cell(X, Y + 1, Z + k), cell(X + 1, Y + 1, Z + k), u), v); return m(q(0), q(1), w); }
+  const fbm = (p, f, n, o) => { let s = 0, a = .5; for (let i = 0; i < n; i++) { s += a * noise(p[0] * f + o, p[1] * f + o * 1.7, p[2] * f - o); f *= 2.03; a *= .5; } return s; };
+  const balls = {};
+  function ball(n) {
+    if (balls[n]) return balls[n];
+    const p = (1 + Math.sqrt(5)) / 2, v = [[-1, p, 0], [1, p, 0], [-1, -p, 0], [1, -p, 0], [0, -1, p], [0, 1, p], [0, -1, -p], [0, 1, -p], [p, 0, -1], [p, 0, 1], [-p, 0, -1], [-p, 0, 1]].map(norm);
+    let f = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
+    for (let i = 0; i < n; i++) { const m = new Map(), o = [], mid = (a, b) => { const k = a < b ? a * 65536 + b : b * 65536 + a; let x = m.get(k); if (x === undefined) { x = v.length; v.push(norm([v[a][0] + v[b][0], v[a][1] + v[b][1], v[a][2] + v[b][2]])); m.set(k, x); } return x; }; for (let j = 0; j < f.length; j += 3) { const [a, b, c] = [f[j], f[j + 1], f[j + 2]], x = mid(a, b), y = mid(b, c), z = mid(c, a); o.push(a, x, z, b, y, x, c, z, y, x, y, z); } f = o; }
+    return balls[n] = { v, f: new Uint16Array(f) };
+  }
+  // vertex: place 3, normal 3, ore masks 3, hollow 1, kind 1
+  const STEP = 11;
+  function rock(seed, parts, n, squash = 1) {
+    const B = ball(n), r = rng(hash(seed)), o = r() * 50 + 3, N = B.v.length, d = new Float32Array(N * STEP), cuts = Array.from({ length: 11 }, () => [dir(r), .72 + r() * .26]), pits = Array.from({ length: 9 }, () => [dir(r), .1 + r() * .24]), ax = [1.02 + r() * .22, .84 + r() * .12, .95 + r() * .12];
+    for (let i = 0; i < N; i++) {
+      const p = B.v[i]; let R = 1.1 + .34 * fbm(p, 1.15, 3, o);
+      for (const [q, h] of cuts) { const c = p[0] * q[0] + p[1] * q[1] + p[2] * q[2]; if (c > .1) { const t = h / c, e = .055, w = Math.max(0, Math.min(1, .5 + .5 * (t - R) / e)); R = t + (R - t) * w - e * w * (1 - w); } }
+      let dent = 0; for (const [q, s] of pits) { const a = Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]))) / s; if (a < 1.5) dent += s * (a < 1 ? -.27 * (1 - a * a) : 0) + s * .085 * Math.exp(-((a - 1) ** 2) * 22); }
+      const crag = 1 - Math.abs(fbm(p, 2.7, 4, o + 9)) * 2, mid = fbm(p, 6.5, 3, o + 4); R += dent + (crag - .6) * .1 + mid * .055;
+      const j = i * STEP; d[j] = p[0] * R * ax[0]; d[j + 1] = p[1] * R * ax[1] * squash; d[j + 2] = p[2] * R * ax[2]; d[j + 9] = Math.max(-1, Math.min(1, dent * 5 + (crag - .55) * 1.1 + mid * 1.3));
     }
-    return faces;
+    parts.slice(0, 3).forEach((pt, k) => { const a = new Float32Array(N); for (let i = 0; i < N; i++) { const p = B.v[i], s = o + 17 * (k + 1) + hash(pt.k) % 40; a[i] = .75 * (1 - Math.abs(noise(p[0] * 1.9 + s, p[1] * 1.9, p[2] * 1.9 - s)) * 2.2) + .8 * noise(p[0] * 1.25 - s, p[1] * 1.25 + s, p[2] * 1.25) + .3 * fbm(p, 5, 2, s); } const cut = Float32Array.from(a).sort()[Math.max(0, Math.min(N - 1, Math.floor(N * (1 - pt.pct / 100))))]; for (let i = 0; i < N; i++) d[i * STEP + 6 + k] = a[i] - cut; });
+    for (let k = parts.length; k < 3; k++) for (let i = 0; i < N; i++) d[i * STEP + 6 + k] = -1;
+    for (let i = 0; i < B.f.length; i += 3) { const [a, b, c] = [B.f[i] * STEP, B.f[i + 1] * STEP, B.f[i + 2] * STEP], ux = d[b] - d[a], uy = d[b + 1] - d[a + 1], uz = d[b + 2] - d[a + 2], vx = d[c] - d[a], vy = d[c + 1] - d[a + 1], vz = d[c + 2] - d[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { d[q + 3] += x; d[q + 4] += y; d[q + 5] += z; } }
+    return { d, f: B.f };
   }
-  function gem(seed, k) {
-    const r = rng(hash(seed)), out = rock(seed + 'base', []).map(f => { const q = f.p.map(p => [p[0] * .8, p[1] * .34 - .62, p[2] * .8]); return face(...q, f.col, 0); }), col = rgb(color(k));
-    for (let i = 0; i < 7; i++) {
-      const a = i * .9 + r() * .5, lean = i ? .25 + r() * .5 : .05, up = norm([Math.cos(a) * lean, 1, Math.sin(a) * lean]), sx = norm(cross(up, [.3, .1, 1])), sz = cross(up, sx), w = (i ? .13 : .22) + r() * .06, h = (i ? .7 : 1.25) + r() * .35, o = [Math.cos(a) * (i ? .33 : 0), -.6, Math.sin(a) * (i ? .33 : 0)];
-      const at = (q, l, s) => o.map((x, j) => x + up[j] * l + (sx[j] * Math.cos(q) + sz[j] * Math.sin(q)) * w * s), tip = at(0, h * 1.22, 0);
-      for (let s = 0; s < 6; s++) { const q = s * 1.0472, q2 = q + 1.0472, A = at(q, 0, 1), B = at(q2, 0, 1), D = at(q, h, .9), E = at(q2, h, .9), c = col.map(x => Math.min(255, x * (.75 + r() * .45))); const add = (...t) => { const f = face(...t, c, 1); if (dot(f.n, f.m.map((x, j) => x - o[j] - up[j] * dot(f.m.map((y, z) => y - o[z]), up))) < 0) f.n = f.n.map(x => -x); out.push(f); }; add(A, B, E); add(A, E, D); add(D, E, tip); }
+  function gem(k, n) {
+    const r = rng(hash(k)), base = rock(k + 'base', [], n, .42), d = Array.from(base.d), f = Array.from(base.f); for (let i = 1; i < d.length; i += STEP) d[i] -= .62;
+    const list = Array.from({ length: 15 }, (_, i) => { const a = i * 2.4 + r() * .8, far = i ? .16 + Math.sqrt(i / 15) * .5 : 0; return { o: [Math.cos(a) * far, -.62 + r() * .05, Math.sin(a) * far], up: norm([Math.cos(a) * far * 1.5 + (r() - .5) * .25, 1, Math.sin(a) * far * 1.5 + (r() - .5) * .25]), w: (i ? .06 + r() * .1 : .2), h: i ? .32 + r() * .75 * (1.15 - far) : 1.3 }; });
+    for (const c of list) {
+      const s = norm(cross(c.up, [.31, .12, .94])), t = cross(c.up, s), sides = Array.from({ length: 6 }, () => .82 + r() * .3), at = (q, l, e) => { const a = q * 1.0472, w = c.w * e * sides[q % 6]; return c.o.map((x, j) => x + c.up[j] * l + (s[j] * Math.cos(a) + t[j] * Math.sin(a)) * w); }, tip = c.o.map((x, j) => x + c.up[j] * (c.h + c.w * 1.5) + s[j] * c.w * .22);
+      const add = (...P) => { let N = norm(cross(P[1].map((x, j) => x - P[0][j]), P[2].map((x, j) => x - P[0][j]))); const m = P[0].map((x, j) => (x + P[1][j] + P[2][j]) / 3 - c.o[j]), l = m[0] * c.up[0] + m[1] * c.up[1] + m[2] * c.up[2]; if (N[0] * (m[0] - c.up[0] * l) + N[1] * (m[1] - c.up[1] * l) + N[2] * (m[2] - c.up[2] * l) < 0) N = N.map(x => -x); for (const p of P) { f.push(d.length / STEP); d.push(...p, ...N, -1, -1, -1, (p[1] + .62) / 1.6, 1); } };
+      for (let q = 0; q < 6; q++) { const A = at(q, 0, 1), B = at(q + 1, 0, 1), D = at(q, c.h * (.9 + sides[q] * .1), .93), E = at(q + 1, c.h * (.9 + sides[(q + 1) % 6] * .1), .93); add(A, B, E); add(A, E, D); add(D, E, tip); }
     }
-    return out;
+    return { d: new Float32Array(d), f: new Uint16Array(f) };
   }
-  const L = norm([-.55, .7, .65]);
-  function paint(c, W, H, faces, angle, scale, time) {
-    const ca = Math.cos(angle), sa = Math.sin(angle), ct = Math.cos(.32), st = Math.sin(.32), R = Math.min(W, H) * .36 * scale;
-    const turn = ([x, y, z]) => { const X = x * ca + z * sa, Z = -x * sa + z * ca; return [X, y * ct - Z * st, y * st + Z * ct]; }, q = [];
-    for (const f of faces) { const n = turn(f.n); if (n[2] <= 0) continue; q.push([turn(f.m)[2], f, n]); }
-    q.sort((a, b) => a[0] - b[0]);
-    for (const [, f, n] of q) {
-      const d = Math.max(0, dot(n, L)), h = Math.max(0, dot(n, norm([L[0], L[1], L[2] + 1]))) ** 28, spark = f.glow ? .16 + .1 * Math.sin(time * 2 + f.m[0] * 9 + f.m[1] * 7) : 0, b = .2 + .9 * d + spark + (f.glow ? .12 : 0);
-      c.fillStyle = `rgb(${f.col.map(x => Math.min(255, x * b + h * (f.glow ? 190 : 60)) | 0)})`; c.strokeStyle = c.fillStyle; c.lineWidth = .7; c.beginPath();
-      f.p.forEach((p, i) => { const t = turn(p); c[i ? 'lineTo' : 'moveTo'](W / 2 + t[0] * R, H / 2 - t[1] * R); }); c.closePath(); c.fill(); c.stroke();
-    }
+  const VS = `attribute vec3 p,n,o;attribute vec2 c;uniform mat3 R;uniform vec3 S;varying vec3 P,N,O;varying vec2 C;varying float Y;void main(){P=p;N=n;O=o;C=c;vec3 q=R*p;Y=q.y;gl_Position=vec4(q.xy*S.x+S.yz*S.x*0.+vec2(S.y,S.z),-q.z*.3,1.);}`;
+  const FS = `precision highp float;varying vec3 P,N,O;varying vec2 C;varying float Y;uniform vec3 L,V,K0,K1,K2,H,T;uniform vec4 U;uniform float F;
+  float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+  vec3 h3(vec3 p){return vec3(h1(p),h1(p+17.3),h1(p+41.7));}
+  float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
+  float fb(vec3 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*ns(p);p=p.yzx*2.07+3.1;a*=.52;}return s;}
+  float ht(vec3 p){float a=fb(p*7.+F),c=abs(ns(p*9.+F*2.)-.5);return a*.85-.17*smoothstep(.07,.0,c)*smoothstep(.35,.6,ns(p*3.1+F))+.18*ns(p*60.);}
+  vec4 vo(vec3 x){vec3 b=floor(x),q=vec3(0);float d=9.,e=9.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){vec3 g=b+vec3(i,j,k),r=g+h3(g)-x;float t=dot(r,r);if(t<d){e=d;d=t;q=g;}else if(t<e)e=t;}return vec4(q,sqrt(e)-sqrt(d));}
+  vec3 sky(vec3 r){float a=max(dot(r,L),0.);return vec3(1.,.95,.86)*(pow(a,60.)*9.+pow(a,7.)*.55)+vec3(.25,.4,.6)*pow(max(dot(r,normalize(vec3(-L.x,.2,-L.z))),0.),5.)*.6+vec3(.05,.06,.075)*(1.+r.y);}
+  vec3 tone(vec3 x){x*=1.12;x=x*(2.51*x+.03)/(x*(2.43*x+.59)+.14);return pow(clamp(x,0.,1.),vec3(.4545));}
+  void main(){vec3 G=normalize(N),e;float fr;
+   if(C.y>.5){ // gem crystal
+    float y=C.x;vec3 b=normalize(G+.07*(vec3(ns(P*22.),ns(P*22.+9.),ns(P*22.+21.))-.5)),r=reflect(-V,b);fr=pow(1.-max(dot(b,V),0.),3.);
+    vec3 q=refract(-V,b,.68);float in1=fb(P*5.+q*1.6+F),in2=smoothstep(.52,.75,fb(P*11.+q*3.));float thru=pow(max(dot(q,L),0.),2.);
+    e=K0*(.05+.5*in1*in1+.75*thru+.35*max(dot(b,L),0.))*mix(.35,1.25,y)+K0*in2*.45+vec3(1)*in2*.05;e=mix(e,sky(r)*mix(vec3(1),K0*2.,.25),.1+.75*fr)+sky(r)*.16;
+   }else{
+    float E=.006,a=ht(P);vec3 g=vec3(ht(P+vec3(E,0,0)),ht(P+vec3(0,E,0)),ht(P+vec3(0,0,E)))-a;g/=E;g-=G*dot(g,G);vec3 b=normalize(G-g*.075);
+    float w=(ns(P*13.+F)-.5)*.3+(ns(P*37.)-.5)*.2,m0=smoothstep(-.02,.03,O.x+w),m1=smoothstep(-.02,.03,O.y+w)*(1.-m0),m2=smoothstep(-.02,.03,O.z+w)*(1.-m0)*(1.-m1),m=max(m0,max(m1,m2));
+    float big=fb(P*2.1+F*3.),gr=ns(P*95.);vec3 al=mix(vec3(.085,.076,.068),vec3(.25,.225,.195),smoothstep(.25,.75,big));al=mix(al,vec3(.2,.115,.07),.45*smoothstep(.5,.75,fb(P*3.3-F)));al*=.62+.6*a+.35*(gr-.5);al=mix(al,vec3(.36,.335,.3),.35*smoothstep(.1,.9,C.x));
+    float ao=clamp(.62+.5*C.x,.12,1.)*mix(1.,.55,smoothstep(.45,.2,a)),nl=max(dot(b,L),0.)*smoothstep(-.08,.22,dot(G,L));vec3 r=reflect(-V,b);fr=pow(1.-max(dot(b,V),0.),4.);
+    e=al*(nl*3.3*mix(ao,1.,.55)*vec3(1.,.95,.87)+ao*vec3(.055,.068,.09)+.1*max(dot(b,normalize(vec3(-L.x,-.1,-L.z))),0.)*vec3(.35,.5,.75))+.035*pow(max(dot(r,L),0.),14.)*nl;
+    if(m>.01){vec3 k=(K0*m0+K1*m1+K2*m2)/max(m0+m1+m2,.01);k=mix(k,vec3(dot(k,vec3(.3,.59,.11))),.2)*mix(.45,1.05,smoothstep(.2,.65,a+.25*gr));vec4 v=vo(P*15.),u=vo(P*37.+5.);vec3 c=normalize(b+1.15*(h3(v.xyz)-.5)+.55*(h3(u.xyz)-.5)),rr=reflect(-V,c);float ed=smoothstep(.0,.12,v.w)*mix(.75,1.,smoothstep(0.,.15,u.w)),tw=.75+.5*h1(v.xyz+3.);
+     float cl=max(dot(c,L),0.)*smoothstep(-.1,.2,dot(G,L));vec3 o=k*tw*(cl*1.5+.07*ao)+sky(rr)*mix(vec3(.6),k*2.2,.75)*(.3+.7*pow(1.-max(dot(c,V),0.),3.))*smoothstep(-.35,.25,dot(G,L)+.15)*ed+k*.035;o*=mix(.35,1.,ed)*mix(ao,1.,.5);e=mix(e,o,m*.96);}
+    float d=distance(P,H),ck=ns(P*24.)*.6+a*.6,hot=U.x*exp(-d*d*(34.+30.*ck));e*=1.-.75*U.x*exp(-d*d*9.)*(1.-hot);e+=hot*mix(vec3(2.6,.35,.03),vec3(6.,3.4,1.4),smoothstep(.25,.9,hot))*1.5+al*U.x*vec3(3.,1.3,.4)*max(dot(b,normalize(H*1.35-P)),0.)*.55/(.06+d*d*3.);
+   }
+   if(U.y>.5){float s=Y-U.z,bn=exp(-s*s*900.),tr=smoothstep(.75,0.,s)*step(0.,s),ct=smoothstep(.09,.02,abs(fract(length(P)*11.+Y*5.)-.5)),gd=smoothstep(.05,.0,abs(fract(Y*13.)-.5)*.5);e+=vec3(.25,.85,1.)*(bn*1.5+tr*(.09+.42*ct+.3*gd)*.7);}
+   gl_FragColor=vec4(tone(e),1.);}`;
+  const PS = `precision highp float;varying vec3 P;uniform vec3 L,K0,K1;uniform vec4 U;uniform float F;
+  float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+  float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
+  float fb(vec3 p){float s=0.,a=.5;for(int i=0;i<6;i++){s+=a*ns(p);p=p.yzx*2.07+3.1;a*=.52;}return s;}
+  float cr(vec3 p){float s=0.;for(int o=0;o<3;o++){vec3 b=floor(p);for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){vec3 g=b+vec3(i,j,k);float d=length(g+vec3(h1(g),h1(g+7.),h1(g+13.))-p),r=.15+.3*h1(g+3.);d/=r;s+=(d<1.?-(1.-d*d):0.)*r*.6+.18*r*exp(-(d-1.)*(d-1.)*20.);}p=p*2.1+5.;}return s;}
+  float ht(vec3 p){return U.x>.5?fb(p*3.+F)*.25:fb(p*4.+F)*.35+cr(p*2.3+F)*.5;}
+  void main(){vec3 G=normalize(P);float E=.01,a=ht(G);vec3 g=(vec3(ht(G+vec3(E,0,0)),ht(G+vec3(0,E,0)),ht(G+vec3(0,0,E)))-a)/E;g-=G*dot(g,G);vec3 b=normalize(G-g*(U.x>.5?.12:.3)),c;float m;
+   if(U.y>.5){float w=fb(G*vec3(2.,3.,2.)+F);m=.5+.5*sin(G.y*17.+w*5.);c=mix(K0,K1,m*.8);b=G;}
+   else{m=smoothstep(.38,.62,fb(G*2.2+fb(G*4.+F)*1.1+F));c=mix(K0,K1,m)*(.6+.8*fb(G*9.+F));}
+   if(U.x>.5&&U.y<.5){float cl=smoothstep(.5,.78,fb(G*vec3(3.,4.5,3.)+fb(G*5.)*1.4+F*2.));c=mix(c,vec3(.75),cl*.75);b=normalize(mix(b,G,cl));}
+   float nl=max(dot(b,L),0.)*smoothstep(-.1,.2,dot(G,L)),f=1.-max(G.z,0.);vec3 e=c*(nl*2.5+.015);if(U.x>.5)e+=mix(K0,vec3(.4,.6,1.),.6)*pow(f,3.)*max(dot(G,L)+.25,0.)*1.3;
+   e=e*(2.51*e+.03)/(e*(2.43*e+.59)+.14);gl_FragColor=vec4(pow(clamp(e,0.,1.),vec3(.4545)),1.);}`;
+  // one hidden canvas on the graphics card draws everything; pages get copies
+  let gl = null, cv = null, progs = {}, dead = false; const buffers = new Map();
+  function start() {
+    if (gl || dead) return gl; cv = document.createElement('canvas'); gl = cv.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true }); if (!gl) { dead = true; return null; }
+    cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; progs = {}; buffers.clear(); });
+    const make = fs => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(h)); dead = true; } gl.attachShader(p, h); } ['p', 'n', 'o', 'c'].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); const u = {}; for (const n of ['R', 'S', 'L', 'V', 'K0', 'K1', 'K2', 'H', 'T', 'U', 'F']) u[n] = gl.getUniformLocation(p, n); return { p, u }; };
+    progs = { rock: make(FS), planet: make(PS) }; if (dead) gl = null; else { gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); } return gl;
   }
-  const meshes = new Map();
-  function mesh(k, isGem, parts) { const id = k + JSON.stringify(parts || 0); if (!meshes.has(id)) { if (meshes.size > 90) meshes.clear(); meshes.set(id, isGem ? gem(k, k) : rock(k, parts || [{ k, pct: 34 }])); } return meshes.get(id); }
-  const pics = new Map();
-  function still(id, size, draw) { if (!pics.has(id)) { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); pics.set(id, c.toDataURL()); } return pics.get(id); }
-  const thumb = (k, isGem) => still('r' + k, 112, (c, s) => paint(c, s, s, mesh(k, isGem), .6, 1.22, 0));
-  const LAND = { microtech:['#dfeaf2', '#7fa3b8'], hurston:['#b78a5a', '#6b4a33'], arccorp:['#c87b4a', '#6a4038'], crusader:['#e9b3a0', '#c97f86'], genesis:['#4f9a6a', '#3a6ea5'], daymar:['#c9a070', '#8a6a48'], yela:['#cfe3ee', '#8fb0c4'], cellin:['#a9a29a', '#6e6a66'] };
-  function place(name, type) {
-    return still('p' + name + type, 112, (c, s) => {
-      const r = rng(hash(name));
-      if (!/planet|moon/i.test(type || '')) { const m = rock(name, []); c.save(); c.translate(-s * .1, s * .06); paint(c, s, s, m, r() * 6, .92, 0); c.restore(); for (let i = 0; i < 4; i++) { c.save(); c.translate(s * (.2 + r() * .3), s * (r() * .6 - .42)); paint(c, s, s, rock(name + i, []), r() * 6, .14 + r() * .16, 0); c.restore(); } return; }
-      const h = hash(name) % 360, [a, b] = LAND[name.toLowerCase()] || [`hsl(${h} 38% 62%)`, `hsl(${(h + 30) % 360} 34% 38%)`], R = s * (/planet/i.test(type) ? .45 : .36), m = s / 2;
-      c.beginPath(); c.arc(m, m, R, 0, 7); c.clip(); c.fillStyle = a; c.fillRect(0, 0, s, s); c.fillStyle = b;
-      for (let i = 0; i < 26; i++) { c.globalAlpha = .18 + r() * .4; c.beginPath(); c.ellipse(m + (r() - .5) * 2 * R, m + (r() - .5) * 2 * R, R * (.1 + r() * .42), R * (.04 + r() * .13), -.35 + r() * .3, 0, 7); c.fill(); }
-      c.globalAlpha = 1; const g2 = c.createRadialGradient(m - R * .45, m - R * .5, R * .1, m, m, R * 1.12); g2.addColorStop(0, 'rgba(255,255,255,.28)'); g2.addColorStop(.45, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(4,9,12,.93)'); c.fillStyle = g2; c.fillRect(0, 0, s, s);
-    });
+  function buffer(id, build) { let b = buffers.get(id); if (!b) { if (buffers.size > 14) { const [k, o] = buffers.entries().next().value; gl.deleteBuffer(o.a); gl.deleteBuffer(o.i); buffers.delete(k); } const m = build(); b = { a: gl.createBuffer(), i: gl.createBuffer(), n: m.f.length }; gl.bindBuffer(gl.ARRAY_BUFFER, b.a); gl.bufferData(gl.ARRAY_BUFFER, m.d, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.f, gl.STATIC_DRAW); buffers.set(id, b); } return b; }
+  const spin = (y, x) => { const c = Math.cos(y), s = Math.sin(y), a = Math.cos(x), b = Math.sin(x); return [c, b * s, -a * s, 0, a, b, s, -b * c, a * c]; }; // columns
+  const back = (R, v) => [0, 1, 2].map(i => R[i * 3] * v[0] + R[i * 3 + 1] * v[1] + R[i * 3 + 2] * v[2]);
+  function shoot(px, prog, buf, R, scale, o = {}) {
+    if (cv.width !== px) { cv.width = cv.height = px; } gl.viewport(0, 0, px, px); if (!o.keep) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
+    const { p, u } = progs[prog]; gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, buf.a); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.i); [[3, 0], [3, 3], [3, 6], [2, 9]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STEP * 4, at * 4); });
+    gl.uniformMatrix3fv(u.R, false, R); gl.uniform3f(u.S, scale, o.x || 0, o.y || 0); gl.uniform3fv(u.L, back(R, o.light || norm([-.62, .52, .5]))); gl.uniform3fv(u.V, back(R, [0, 0, 1])); const K = o.colors || []; ['K0', 'K1', 'K2'].forEach((k, i) => gl.uniform3fv(u[k], K[i] || [0, 0, 0])); gl.uniform3fv(u.H, o.hit ? back(R, o.hit) : [9, 9, 9]); gl.uniform4fv(u.U, o.u || [0, 0, 0, 0]); gl.uniform1f(u.F, o.seed || 0); gl.drawElements(gl.TRIANGLES, buf.n, gl.UNSIGNED_SHORT, 0); return cv;
   }
-  // moving pictures: every canvas[data-rock] on the page
-  const still0 = matchMedia('(prefers-reduced-motion: reduce)'); let last = 0, sparks = [];
+  const seedOf = s => (hash(s) % 97) / 7;
+  function ore(px, k, isGem, parts, angle, detail, o = {}) { const list = parts || [{ k, pct: 30 }], id = k + (isGem ? 'g' : JSON.stringify(list)) + detail, b = buffer(id, () => isGem ? gem(k, Math.min(detail, 4)) : rock(k, list, detail)); return shoot(px, 'rock', b, spin(angle, isGem ? .28 : .3), (isGem ? .8 : .66) * (o.zoom || 1), { ...o, y: isGem ? -.02 : 0, colors: isGem ? [lin(color(k))] : list.map(p => lin(color(p.k))), seed: seedOf(k) }); }
+  const pics = new Map(), slug = s => String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const memo = (id, f) => { if (!pics.has(id)) { let u = ''; try { u = start() ? f().toDataURL('image/webp', .86) : ''; } catch { u = ''; } pics.set(id, u || 'icon.svg'); } return pics.get(id); };
+  const drawOre = (k, isGem, px = 176) => ore(px, k, isGem, null, .7, 5, { zoom: isGem ? 1.02 : 1.14 });
+  const LAND = { microtech:['#c9d6de', '#5d7d92'], hurston:['#9a7048', '#5a3d2b'], arccorp:['#8a4f38', '#4a3230'], crusader:['#d9a08e', '#a8636c'], genesis:['#2f5f86', '#4a7a45'], daymar:['#a8845a', '#6e5238'], yela:['#b9ccd6', '#7e98a8'], cellin:['#8d8780', '#5b5752'] };
+  function drawPlace(name, type, px = 176) {
+    const r = rng(hash(name)), big = /planet/i.test(type || '');
+    if (!/planet|moon/i.test(type || '')) { for (let i = 0; i < 6; i++) { const a = i * 1.7 + r(), d = i ? .5 + r() * .28 : 0; ore0(px, name + i, i ? .1 + r() * .1 : .46, i ? Math.cos(a) * d : -.06, i ? Math.sin(a) * d * .8 : .02, r() * 6, i > 0); } return cv; }
+    const dust = [['#8a6a50', '#4f3b30'], ['#93907f', '#57544c'], ['#7d8790', '#474f57'], ['#a35f40', '#5c3529'], ['#6f7f6a', '#3d483c'], ['#a89572', '#6a5a43']][hash(name) % 6], c = (LAND[name.toLowerCase()] || dust).map(lin);
+    return shoot(px, 'planet', buffer('ball', () => { const B = ball(5), d = new Float32Array(B.v.length * STEP); B.v.forEach((v, i) => { for (let j = 0; j < 3; j++) d[i * STEP + j] = d[i * STEP + 3 + j] = v[j]; }); return { d, f: B.f }; }), spin(0, 0), big ? .94 : .78, { light: norm([-.6, .42, .62]), colors: c, u: [big ? 1 : 0, /crusader/i.test(name) ? 1 : 0, 0, 0], seed: seedOf(name) });
+  }
+  const ore0 = (px, id, s, x, y, a, keep) => shoot(px, 'rock', buffer('a' + hash(id) % 5, () => rock('ast' + hash(id) % 5, [], 4)), spin(a, .3), s, { x, y, keep, seed: seedOf(id) });
+  const have = new Set((g.ART_READY || '').split(' '));
+  const thumb = (k, isGem) => have.has('r-' + slug(k)) ? `img/r-${slug(k)}.webp` : memo('r' + k, () => drawOre(k, isGem));
+  const placeId = (n, t) => /planet|moon/i.test(t || '') ? 'p-' + slug(n) : 'a-' + hash(n) % 8;
+  const place = (n, t) => have.has(placeId(n, t)) ? `img/${placeId(n, t)}.webp` : memo('p' + n + t, () => drawPlace(n, t));
+  // ---- moving pictures: canvas[data-rock] and canvas[data-scope]
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'); let last = 0, bits = [], slow = 0;
+  function size(cv2) { const s = cv2.clientWidth, d = Math.min(slow > 25 ? 1 : 1.75, devicePixelRatio || 1), px = Math.round(s * d); if (cv2.width !== px || cv2.height !== px) cv2.width = cv2.height = px; return [s, d, px]; }
+  function drawRock(el, t, dt) {
+    const [s, d, px] = size(el); if (!s) return; const c = el.getContext('2d'), k = el.dataset.rock, isGem = el.dataset.gem === '1', hot = el.dataset.laser === '1', scan = el.dataset.scan === '1', parts = el.dataset.parts ? JSON.parse(el.dataset.parts) : null;
+    if (!start()) { if (!el.dataset.pic) { el.dataset.pic = 1; const i = new Image(); i.onload = () => c.drawImage(i, 0, 0, el.width, el.height); i.src = thumb(k, isGem); } return; }
+    const flick = .82 + .18 * Math.sin(t * 37) * Math.sin(t * 23.7), hit = [.2, -.16, .9], up = (Math.sin(t * .95) * 1.25);
+    const img = ore(px, k, isGem, parts, t * .16, 6, { hit: hot ? hit : null, u: [hot ? flick : 0, scan ? 1 : 0, up, 0] });
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, px, px); c.save(); c.translate(px / 2 + (hot ? (Math.random() - .5) * .7 * d : 0), px / 2 + Math.sin(t * .7) * px * .008); c.drawImage(img, -px / 2, -px / 2); c.restore(); c.setTransform(d, 0, 0, d, 0, 0);
+    if (!hot) return;
+    const x = s * .5 + hit[0] * .66 * s * .5, y = s * .5 - hit[1] * .66 * s * .5, X = s * 1.03, Y = s * 1.06; c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    for (const [w, a, col] of [[s * .075, .035, '255,120,30'], [s * .035, .09, '255,130,40'], [s * .014, .35, '255,165,70'], [s * .0055, .95, '255,238,205']]) { const G = c.createLinearGradient(X, Y, x, y); G.addColorStop(0, `rgba(${col},${a * .55 * flick})`); G.addColorStop(1, `rgba(${col},${a * flick})`); c.strokeStyle = G; c.lineWidth = w; c.beginPath(); c.moveTo(X, Y); c.lineTo(x, y); c.stroke(); }
+    const R = s * .2 * (.9 + .2 * flick), f = c.createRadialGradient(x, y, 0, x, y, R); f.addColorStop(0, `rgba(255,240,215,${.95 * flick})`); f.addColorStop(.12, `rgba(255,190,110,${.55 * flick})`); f.addColorStop(.4, `rgba(255,110,30,${.15 * flick})`); f.addColorStop(1, 'rgba(255,80,10,0)'); c.fillStyle = f; c.fillRect(x - R, y - R, R * 2, R * 2);
+    for (let i = 0; i < 3 && bits.length < 90; i++) { const a = -.9 + Math.random() * 3.4, v = s * (.15 + Math.random() ** 2 * .95), dust = Math.random() < .22; bits.push({ x: 0, y: 0, vx: Math.cos(a) * v * (dust ? .22 : 1), vy: Math.sin(a) * v * (dust ? .22 : 1) - s * .12, l: 1, k: dust ? .5 : 1.1 + Math.random() * 1.6, dust, r: s * (.02 + Math.random() * .04) }); }
+    bits = bits.filter(b => (b.l -= dt * b.k) > 0); for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= .985; b.vy = b.vy * .985 + (b.dust ? -s * .02 : s * .25) * dt; if (b.dust) { const q = b.r * (2.2 - b.l), h = c.createRadialGradient(x + b.x, y + b.y, 0, x + b.x, y + b.y, q); h.addColorStop(0, `rgba(190,140,100,${.13 * b.l})`); h.addColorStop(1, 'rgba(190,140,100,0)'); c.fillStyle = h; c.fillRect(x + b.x - q, y + b.y - q, q * 2, q * 2); } else { c.strokeStyle = `rgba(255,${120 + 125 * b.l | 0},${40 + 130 * b.l * b.l | 0},${b.l})`; c.lineWidth = 1.1; c.beginPath(); c.moveTo(x + b.x, y + b.y); c.lineTo(x + b.x - b.vx * .022, y + b.y - b.vy * .022); c.stroke(); } }
+    c.globalCompositeOperation = 'source-over';
+  }
+  let grain = null;
+  function drawScope(el, t) {
+    const [s, d] = size(el); if (!s) return; const c = el.getContext('2d'), m = s / 2, R = s * .425, list = JSON.parse(el.dataset.scope || '[]'), w = 6.2832, sweep = (t / 3.6 * w) % w; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, s, s);
+    const bez = c.createLinearGradient(0, 0, s, s); bez.addColorStop(0, '#5b666b'); bez.addColorStop(.35, '#22292c'); bez.addColorStop(.7, '#12171a'); bez.addColorStop(1, '#3a4448'); c.fillStyle = bez; c.beginPath(); c.arc(m, m, s * .495, 0, w); c.fill(); c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = s * .02; c.beginPath(); c.arc(m, m, R + s * .01, 0, w); c.stroke();
+    for (let i = 0; i < 4; i++) { const a = i * 1.5708 + .785, x = m + Math.cos(a) * s * .462, y = m + Math.sin(a) * s * .462; c.fillStyle = '#0c1012'; c.beginPath(); c.arc(x, y, s * .013, 0, w); c.fill(); c.strokeStyle = '#6d797e'; c.lineWidth = .8; c.beginPath(); c.moveTo(x - 2, y - 1); c.lineTo(x + 2, y + 1); c.stroke(); }
+    c.save(); c.beginPath(); c.arc(m, m, R, 0, w); c.clip(); const bg = c.createRadialGradient(m, m, 0, m, m, R); bg.addColorStop(0, '#0b2b2c'); bg.addColorStop(.7, '#061a1c'); bg.addColorStop(1, '#020a0c'); c.fillStyle = bg; c.fillRect(0, 0, s, s);
+    c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 70; i++) { const a = sweep - i * .021; c.fillStyle = `rgba(70,235,205,${.2 * (1 - i / 70) ** 2.2})`; c.beginPath(); c.moveTo(m, m); c.arc(m, m, R, a - .026, a); c.fill(); }
+    const g1 = 'rgba(90,225,205,'; c.lineWidth = .8; for (let i = 1; i <= 4; i++) { c.strokeStyle = g1 + (i === 4 ? .5 : .22) + ')'; c.beginPath(); c.arc(m, m, R * i / 4 - .6, 0, w); c.stroke(); } c.strokeStyle = g1 + '.16)'; c.beginPath(); c.moveTo(m - R, m); c.lineTo(m + R, m); c.moveTo(m, m - R); c.lineTo(m, m + R); c.stroke();
+    for (let i = 0; i < 72; i++) { const a = i / 72 * w, l = i % 6 ? .025 : .06; c.strokeStyle = g1 + (i % 6 ? .3 : .6) + ')'; c.beginPath(); c.moveTo(m + Math.cos(a) * R, m + Math.sin(a) * R); c.lineTo(m + Math.cos(a) * R * (1 - l), m + Math.sin(a) * R * (1 - l)); c.stroke(); }
+    c.fillStyle = g1 + '.6)'; c.font = `${s * .037}px ui-monospace,Menlo,Consolas,monospace`; c.textAlign = 'center'; c.textBaseline = 'middle'; ['000', '090', '180', '270'].forEach((q, i) => { const a = i * 1.5708 - 1.5708; c.fillText(q, m + Math.cos(a) * R * .86, m + Math.sin(a) * R * .86); });
+    c.strokeStyle = 'rgba(180,255,240,.85)'; c.lineWidth = 1.4; c.shadowColor = '#5ff'; c.shadowBlur = 7; c.beginPath(); c.moveTo(m, m); c.lineTo(m + Math.cos(sweep) * R, m + Math.sin(sweep) * R); c.stroke(); c.shadowBlur = 0;
+    list.forEach((col, i) => { const a = (i * 2.4 + 1) % w, D = R * (.3 + (i * 37 % 50) / 100), since = ((sweep - a + w) % w) / w, q = Math.exp(-since * 3.4), x = m + Math.cos(a) * D, y = m + Math.sin(a) * D; for (let j = 0; j < 4; j++) { const u = j * 2.1 + i, e = j ? s * .017 : 0, r = s * (j ? .011 : .02), X = x + Math.cos(u) * e, Y = y + Math.sin(u) * e, h = c.createRadialGradient(X, Y, 0, X, Y, r * 2.4), v = rgb(col).map(z => Math.min(255, z + 45)); h.addColorStop(0, `rgba(${v},${.95 * q})`); h.addColorStop(.35, `rgba(${v},${.5 * q})`); h.addColorStop(1, `rgba(${v},0)`); c.fillStyle = h; c.fillRect(X - r * 3, Y - r * 3, r * 6, r * 6); } if (since < .3) { c.strokeStyle = `rgba(200,255,245,${.6 * (1 - since / .3)})`; c.lineWidth = .9; const z = s * (.03 + since * .05); c.strokeRect(x - z, y - z, z * 2, z * 2); } });
+    c.globalCompositeOperation = 'source-over'; if (!grain) { grain = document.createElement('canvas'); grain.width = grain.height = 128; const q = grain.getContext('2d'), I = q.createImageData(128, 128); for (let i = 0; i < I.data.length; i += 4) { I.data[i] = 120; I.data[i + 1] = 255; I.data[i + 2] = 230; I.data[i + 3] = Math.random() * 26; } q.putImageData(I, 0, 0); } c.translate(-Math.random() * 100, -Math.random() * 100); c.fillStyle = c.createPattern(grain, 'repeat'); c.fillRect(0, 0, s + 128, s + 128); c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = 'rgba(0,0,0,.13)'; for (let y = 0; y < s; y += 3) c.fillRect(0, y, s, 1);
+    const gl2 = c.createLinearGradient(m - R, m - R, m + R * .2, m + R * .4); gl2.addColorStop(0, 'rgba(255,255,255,.2)'); gl2.addColorStop(.42, 'rgba(255,255,255,.035)'); gl2.addColorStop(.43, 'rgba(255,255,255,0)'); c.fillStyle = gl2; c.fillRect(0, 0, s, s); c.restore();
+  }
   function frame(now) {
-    requestAnimationFrame(frame); if (document.hidden || now - last < 32) return; const dt = Math.min(.1, (now - last) / 1000); last = now;
-    for (const cv of document.querySelectorAll('canvas[data-rock]')) {
-      if (still0.matches && cv.dataset.done) continue; cv.dataset.done = 1;
-      const s = cv.clientWidth, d = Math.min(2, devicePixelRatio || 1); if (!s) continue; const px = Math.round(s * d); if (cv.width !== px || cv.height !== px) cv.width = cv.height = px;
-      const c = cv.getContext('2d'), t = now / 1000, m = mesh(cv.dataset.rock, cv.dataset.gem === '1', cv.dataset.parts ? JSON.parse(cv.dataset.parts) : null), hot = cv.dataset.laser === '1'; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, s, s);
-      const G = c.createRadialGradient(s / 2, s / 2, s * .12, s / 2, s / 2, s * .5), col = rgb(color(cv.dataset.rock)); G.addColorStop(0, `rgba(${col},${.22 + .05 * Math.sin(t * 2)})`); G.addColorStop(1, `rgba(${col},0)`); c.fillStyle = G; c.fillRect(0, 0, s, s);
-      const shake = hot ? Math.sin(t * 47) * .6 : 0; c.save(); c.translate(shake, Math.sin(t * .9) * s * .012); paint(c, s, s, m, t * .35, 1.12, t); c.restore();
-      if (hot) {
-        const x = s * .57, y = s * .6, fx = s * 1.02, fy = s * 1.02, k = .75 + .25 * Math.sin(t * 31); c.lineCap = 'round';
-        for (const [w, a] of [[15, .1], [8, .22], [3.2, .75], [1.2, 1]]) { c.strokeStyle = `rgba(${w < 2 ? '255,250,235' : '255,170,60'},${a * k})`; c.lineWidth = w; c.beginPath(); c.moveTo(fx, fy); c.lineTo(x, y); c.stroke(); }
-        const f = c.createRadialGradient(x, y, 0, x, y, s * .13); f.addColorStop(0, `rgba(255,245,215,${k})`); f.addColorStop(.3, `rgba(255,170,60,${.6 * k})`); f.addColorStop(1, 'rgba(255,120,20,0)'); c.fillStyle = f; c.fillRect(x - s * .13, y - s * .13, s * .26, s * .26);
-        if (sparks.length < 42) for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28, v = 35 + Math.random() * 120; sparks.push({ x: 0, y: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25, l: .35 + Math.random() * .55 }); }
-        sparks = sparks.filter(p => (p.l -= dt) > 0); for (const p of sparks) { p.x += p.vx * dt; p.y += p.vy * dt; c.fillStyle = `rgba(255,${170 + p.l * 90 | 0},90,${Math.min(1, p.l * 2)})`; c.fillRect(x + p.x, y + p.y, 2, 2); }
-      }
-    }
+    requestAnimationFrame(frame); if (document.hidden || now - last < 31) return; const dt = Math.min(.08, (now - last) / 1000); last = now; const t0 = performance.now(); let n = 0;
+    for (const el of document.querySelectorAll('canvas[data-rock],canvas[data-scope]')) { if (calm.matches && el.dataset.done) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; el.dataset.done = 1; n++; el.dataset.rock ? drawRock(el, now / 1000, dt) : drawScope(el, now / 1000); }
+    if (n) slow = performance.now() - t0 > 28 ? Math.min(60, slow + 1) : Math.max(0, slow - .05); // a weak device gets a smaller picture
   }
   requestAnimationFrame(frame);
-  // round scale; value 0..1 of the arc
-  function gauge(label, text, part, tone) { const p = Math.max(0, Math.min(1, part)); return `<div class="gauge"><svg viewBox="0 0 120 92" aria-hidden="true"><path d="M18 82A50 50 0 1 1 102 82" pathLength="100" class="g0"/><path d="M18 82A50 50 0 1 1 102 82" pathLength="100" class="g1" style="stroke:var(--${tone});--to:${100 - p * 100}"/></svg><b class="num">${text}</b><span>${label}</span></div>`; }
-  g.Art = { color, thumb, place, gauge };
+  function gauge(label, text, part, tone) {
+    const p = Math.max(0, Math.min(1, part)), P = (a, r) => `${(60 + Math.cos(a) * r).toFixed(1)} ${(58 + Math.sin(a) * r).toFixed(1)}`, A = i => 2.53 + i / 20 * 4.36; let ticks = ''; for (let i = 0; i <= 20; i++) ticks += `<path class="tick ${i % 5 ? '' : 'big'}" d="M${P(A(i), 39)}L${P(A(i), i % 5 ? 36 : 32)}"/>`;
+    return `<div class="gauge"><svg viewBox="0 0 120 96" aria-hidden="true"><circle cx="60" cy="58" r="56" class="dial"/><path d="M19 86.7A50 50 0 1 1 101 86.7" pathLength="100" class="g0"/><path d="M19 86.7A50 50 0 1 1 101 86.7" pathLength="100" class="g1" style="stroke:var(--${tone});--to:${100 - p * 100}"/>${ticks}</svg><b class="num">${text}</b><span>${label}</span></div>`;
+  }
+  g.Art = { color, thumb, place, gauge, slug, placeId, drawOre, drawPlace, start };
 })(window);
