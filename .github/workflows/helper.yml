@@ -79,6 +79,12 @@ jobs:
           taskkill //F //IM pythonw.exe; sleep 2
           powershell -NoProfile -Command "\$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')); \$s.TargetPath; \$s.Arguments; \$s.IconLocation; Invoke-Item (Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')"; sleep 12
           curl -sf http://127.0.0.1:8787/live >/dev/null && echo "started from the shortcut"
+          curl -s -o /dev/null -w "show without the header: %{http_code}\n" http://127.0.0.1:8787/show
+          cmd //c "run\Star Miner.cmd"; sleep 6; curl -sf -H "X-Star-Miner: 1" http://127.0.0.1:8787/show | grep true   # a second start brings the window to the front
+          test "$(netstat -ano | grep -c "0.0.0.0:8787 .*LISTENING")" = 1
+          powershell -NoProfile -Command "(Get-Process pythonw | Where-Object MainWindowTitle -eq 'Star Miner').CloseMainWindow()"; sleep 4
+          if curl -sf -m 3 http://127.0.0.1:8787/live >/dev/null; then echo "still running after the window was closed"; exit 1; fi
+          cmd //c "run\Star Miner.cmd"; sleep 10
           curl -sf http://127.0.0.1:8787/data/db.json | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['mining']['ores'])>20; print(len(d['mining']['ores']),'ores')"
           pip install -q pillow
           python - <<'PY'
@@ -99,6 +105,32 @@ jobs:
           PY
           taskkill //F //IM pythonw.exe || true
           cp docs/window.png /tmp/window.png
+      - name: Does a live game connection keep a closed program alive? (for information)
+        run: |
+          cp tests/hang.py run/hang.py
+          ./run/python/python.exe -s run/hang.py srv & sleep 3
+          s=$(date +%s); timeout 20 ./run/python/python.exe -s run/hang.py cli && echo "ended after $(( $(date +%s)-s )) s" || echo "HUNG or failed, code $?, after $(( $(date +%s)-s )) s"
+          taskkill //F //IM python.exe || true
+      - name: Update from version 18, as people have it, and start again
+        run: |
+          git fetch -q origin 6311176 --depth 1 || true
+          rm -rf old18 && cp -r dist/StarMiner old18
+          mkdir t18 && git archive 6311176 helper site LICENSE | tar -x -C t18
+          rm -rf old18/app/*.py old18/app/site && cp t18/helper/*.py old18/app/ && cp -r t18/site old18/app/site && echo 18 > old18/app/build.txt
+          python - <<'PY'
+          import hashlib, json, os
+          b = open("dist/app.zip", "rb").read()
+          json.dump({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "runtime": 1, "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}, open("dist/app.json", "w"))
+          PY
+          python -m http.server 8902 -d dist --bind 127.0.0.1 & sleep 2
+          STAR_MINER_UPDATE_TEST=http://127.0.0.1:8902/ ./old18/python/pythonw.exe -s old18/app/helper.py --update-now & sleep 40
+          curl -sf http://127.0.0.1:8787/live | grep "\"build\": $GITHUB_RUN_NUMBER," | cut -c1-60
+          curl -sf -H "X-Star-Miner: 1" http://127.0.0.1:8787/show | grep true
+          powershell -NoProfile -Command "(Get-Process pythonw | Where-Object MainWindowTitle -eq 'Star Miner').CloseMainWindow()"; sleep 4
+          powershell -NoProfile -Command "Invoke-Item (Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')"; sleep 12
+          curl -sf http://127.0.0.1:8787/live | grep "\"build\": $GITHUB_RUN_NUMBER," | cut -c1-40 && echo "updated from 18, closed, started again from the shortcut"
+          cat "$APPDATA/StarMiner-error.txt" 2>/dev/null || true
+          taskkill //F //IM pythonw.exe || true
       - name: Check that the program can update itself
         run: |
           python - <<'PY'

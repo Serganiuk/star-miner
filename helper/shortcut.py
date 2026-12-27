@@ -45,5 +45,6 @@ def place(here, done):
     exe = os.path.join(root, "python", "pythonw.exe")
     if done == root or not os.path.isfile(exe):
         return done
+    os.makedirs(desktop(), exist_ok=True)
     write(os.path.join(desktop(), "Star Miner.lnk"), exe, f'-s -E "{os.path.join(here, "helper.py")}"', root, os.path.join(here, "star-miner.ico"))
     return root

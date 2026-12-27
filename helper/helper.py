@@ -169,6 +169,9 @@ def remember(cfg, fit):
         save(cfg)
 
 
+front = {"asked": 0, "done": 0}  # another start asks for the window; the window answers
+
+
 class Web(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"  # one connection stays open: quicker answers over Wi-Fi
@@ -268,6 +271,18 @@ class Web(BaseHTTPRequestHandler):
             if not ipaddress.ip_address(self.client_address[0]).is_loopback:
                 Web.seen = time.time()
             return self.reply(200, json.dumps({**live, "now": time.time()}, ensure_ascii=False).encode())
+        if path in ("/show", "/quit"):  # only another start of this program on this PC sends the header
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback or self.headers.get("X-Star-Miner") != "1":
+                return self.reply(403)
+            if path == "/quit":
+                self.reply(200, b'{"ok": true}')
+                os._exit(0)
+            front["asked"] = time.time()
+            for _ in range(25):
+                if front["done"] >= front["asked"]:
+                    return self.reply(200, b'{"ok": true}')
+                time.sleep(0.1)
+            return self.reply(200, b'{"ok": false}')
         if path == "/data/db.json":
             return self.reply(200, self.database())
         if path == "/history.json":
@@ -420,6 +435,23 @@ def window(cfg, address):
 
     look.dark_title(root)
 
+    def raise_window():
+        if front["asked"] > front["done"]:
+            root.deiconify(); root.lift(); root.attributes("-topmost", True); root.after(400, lambda: root.attributes("-topmost", False)); root.focus_force()
+            front["done"] = time.time()
+        root.after(300, raise_window)
+    raise_window()
+
+    def add_shortcut():
+        try:
+            import shortcut
+            cfg["shortcut"] = shortcut.place(HERE, None); save(cfg)
+            short.config(text="Готово: ярлик на робочому столі")
+        except Exception:
+            short.config(text="Не вийшло створити ярлик")
+    short = tk.Button(foot, text="Ярлик на робочий стіл", image=pics["small"], compound="center", bg=CARD, fg=FG, activebackground=CARD, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 10), command=add_shortcut)
+    short.pack(anchor="w", pady=(0, 8), before=check)
+
     def tick():
         u = updater.state
         said = {"latest": f"Версія {BUILD}, найновіша", "offline": f"Версія {BUILD}. Перевірити оновлення", "restart": "Перезапускаю…",
@@ -453,6 +485,29 @@ def already_running():
             return json.load(r).get("helper") == 1
     except Exception:
         return False
+
+
+def ask_running(what):
+    """Talks to the copy that already runs: 'show' brings its window to the front, 'quit' ends it."""
+    rq = urllib.request.Request(f"http://127.0.0.1:{PORT}/{what}", headers={"X-Star-Miner": "1"})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(rq, timeout=3) as r:
+            return json.load(r).get("ok") is True
+    except Exception:
+        return False
+
+
+def second_start():
+    """True when the running copy has shown its window. A copy without a living window is ended, so this one can take over."""
+    if ask_running("show"):
+        return True
+    ask_running("quit")
+    for _ in range(10):
+        if not already_running():
+            return False
+        time.sleep(0.5)
+    trouble("Попередня копія Star Miner зависла. Перезавантаж комп'ютер і запусти ще раз.\n\nAn earlier copy of Star Miner is stuck. Restart the PC and start it again.")
+    return True
 
 
 class Server(ThreadingHTTPServer):
@@ -503,9 +558,7 @@ def main():
                 break
             time.sleep(0.5)
         threading.Thread(target=updater.tidy, args=(HERE,), daemon=True).start()
-    if already_running():  # a second start only opens the page
-        import webbrowser
-        webbrowser.open(f"http://localhost:{PORT}/")
+    if already_running() and second_start():
         return
     try:
         srv = Server(("0.0.0.0", PORT), Web)
@@ -516,7 +569,24 @@ def main():
     if "--update-now" in sys.argv:  # used by the build check
         updater.run(Web.site_url, HERE, RUNTIME, lambda: os._exit(0))
     window(cfg, f"http://{lan_ip()}:{PORT}/?k={cfg['key']}")
+    os._exit(0)  # the window is closed: leave at once, whatever the game connection is doing
+
+
+def start():
+    try:
+        main()
+    except Exception:  # without a console nobody would see it
+        import traceback
+        note = traceback.format_exc()
+        log = os.path.join(os.path.dirname(CFG), "StarMiner-error.txt")
+        try:
+            with open(log, "w", encoding="utf-8") as f:
+                f.write(f"version {BUILD}\n{note}")
+        except OSError:
+            pass
+        trouble(f"Star Miner не запустився. Сфотографуй це вікно й надішли.\n\nВерсія {BUILD}\n{note[-700:]}")
+        os._exit(1)
 
 
 if __name__ == "__main__":
-    main()
+    start()

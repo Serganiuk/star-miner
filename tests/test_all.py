@@ -126,6 +126,9 @@ assert live0["rock"] is None and json.load(open(helper.CFG))["show"]["sell"] is 
 assert json.loads(req("127.0.0.1","/live")[2])["show"]["sell"] is False
 if not ip.startswith("127."): assert req(ip,"/?k=secret")[0]==403  # iPad access switched off
 eyes.watch(live0,lambda:db,lambda:1/0,ocr,once=True);assert live0["eyes"]=="off"
+assert req("127.0.0.1","/show")[0]==403 and req("127.0.0.1","/quit")[0]==403  # a web page cannot do it
+assert b"false" in req("127.0.0.1","/show",{"X-Star-Miner":"1"})[2]
+threading.Timer(.4,lambda:helper.front.update(done=__import__("time").time()+1)).start();assert b"true" in req("127.0.0.1","/show",{"X-Star-Miner":"1"})[2]
 print("window and switches OK")
 
 eyes.save_check(shot(P),ocr,{"mode":"MINING","show":{}},t);x=open(t+"/StarMiner-check.txt").read();assert "RESISTANCE" in x and os.path.getsize(t+"/StarMiner-check.png")>1000
