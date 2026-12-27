@@ -58,7 +58,7 @@ def shot(items,size=(1920,1080)):
     for x,y,t,s in items: q.text((x,y),t,font=F(s),fill=(255,190,90))
     return im
 far=shot([(900,400,"11,655",22),(60,1000,"10,110",22),(1700,60,"SCM 210",20)])
-P=[(1300,300,"SCAN RESULTS",24)]+[(1300,340+i*36,a,22) for i,a in enumerate(["AGRICIUM (ORE)","MASS","RESISTANCE","INSTABILITY"])]+[(1560,376+i*36,a,22) for i,a in enumerate(["9,120","42%","350.25"])]+[(1300,500,"COMPOSITION",22),(1560,500,"24.50 SCU",22)]+[(1300,540+i*36,a,22) for i,a in enumerate(["38.20%  AGRICIUM (ORE)","5.10%  ALUMINUM (ORE)","56.70%  INERT MATERIALS"])]
+P=[(1300,430,"SCAN RESULTS",24)]+[(1300,470+i*36,a,22) for i,a in enumerate(["AGRICIUM (ORE)","MASS","RESISTANCE","INSTABILITY"])]+[(x,506+i*36,a,20) for i,(x,a) in enumerate([(1555,"9,120"),(1580,"42%"),(1545,"350.25")])]+[(1300,662,"COMPOSITION",22),(1510,662,"24.50 SCU",18)]+[(x,770+i*25,a,15) for i,(b,c) in enumerate([("38.20%","AGRICIUM (ORE)"),("5.10%","ALUMINUM (ORE)"),("56.70%","INERT MATERIALS")]) for x,a in ((1305,b),(1410,c))]  # the proportions of the real panel
 L={"location":["Stanton","Unknown rock"]};frames=[None,far,far,far]+[shot(P)]*7
 it=iter(frames);db=json.load(open(out))
 import types

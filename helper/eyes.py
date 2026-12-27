@@ -101,7 +101,9 @@ def read_cargo(words, ores):
 
 class Hold:
     """The cargo list, collected over many looks. What was read stays until the total in the heading changes."""
-    def __init__(self):
+    def __init__(self, kept=None):
+        self.lists = []
+        self.kept = kept  # the list of the last session: shown at once when the total is the same
         self.totals, self.total, self.cap, self.book, self.since, self.old = [], None, None, {}, 0, None
 
     def put(self, c, now):
@@ -113,9 +115,11 @@ class Hold:
         if seen.count(best) < 2:
             return None
         if best != self.total and (self.total is None or seen[-1] == best and seen.count(best) >= 2 and seen[-2:].count(best) == 2):
-            self.old = self.view(now) if self.total is not None else None
+            self.old = self.view(now) if self.total is not None else self.kept if (self.kept or {}).get("total") == best else None
             self.total, self.cap, self.book, self.since = best, c["cap"] or self.cap, {}, now
         if c["total"] == self.total:
+            if c.get("rows"):
+                self.lists = [x for x in self.lists if x[0] == self.total][-11:] + [(self.total, c["rows"])]
             count = {}
             for l in c["lines"]:
                 if l["scu"] <= self.total + .02:
@@ -123,12 +127,28 @@ class Hold:
                     self.book.setdefault((l["scu"], count[l["scu"]]), []).append(l)
                     del self.book[(l["scu"], count[l["scu"]])][:-40]
         out = self.view(now)
-        if self.old and now - self.since < 25 and sum(l["scu"] for l in out["lines"]) < .7 * self.total:
+        if self.old and now - self.since < 90 and sum(l["scu"] for l in out["lines"]) < .7 * self.total:
             return {**self.old, "total": self.total}  # the new list is still being read
         return out
 
+    def done(self):
+        """Everything read: the lines add up to the total."""
+        v = self.view(0) if self.total is not None else None
+        return bool(v) and add_up(v) is not None and all(l["q"] or l["k"] == "inert" for l in v["lines"])
+
     def view(self, now):
         most = lambda v: max(v, key=v.count) if v else None
+        lists = [x for t, x in self.lists if t == self.total]
+        if lists:
+            size = most([len(x) for x in lists])
+            lists = [x for x in lists if len(x) == size]
+            lines = [{"k": most([x[i]["k"] for x in lists]), "scu": zeroed([x[i]["scu"] for x in lists]), "q": zeroed([x[i]["q"] for x in lists]), "f": most([x[i]["f"] for x in lists if x[i]["f"]])} for i in range(size)]
+            vals = add_to([l["scu"] for l in lines], self.total, 6) if all(l["scu"] for l in lines) else []
+            if vals and abs(sum(vals) - self.total) <= .05:
+                for l, v in zip(lines, vals):
+                    l["scu"], l["q"] = v, l["q"] and int(l["q"])
+                lines.sort(key=lambda l: (l["k"] == "inert", -l["scu"]))
+                return {"total": self.total, "cap": self.cap, "lines": lines}
         lines, left, used = [], self.total + .3, set()
         for (scu, _), v in sorted(self.book.items(), key=lambda x: -len(x[1])):
             k, q = most([l["k"] for l in v if l["k"]]), most([l["q"] for l in v if l["q"]])
@@ -178,21 +198,21 @@ def add_to(vals, target, dear=None):
     def forms(v):
         t = f"{v:.2f}"
         out = {round(v * 100): 0}
-        cost = {"80": 1, "68": 1.2, "60": 1.3, "08": 1.7, "86": 2, "06": 2.6}
+        cost = {"80": 1, "68": 1.2, "60": 1.3, "08": 1.7, "86": 2, "06": 2.6, "90": 1.1, "96": 2.5, "98": 2.5, "69": 3, "89": 3, "09": 3}
         def put(u, k):
             if not (u[0] == "0" and u[1] != "."):
                 x = round(float(u) * 100)
                 out[x] = min(k, out.get(x, 99))
-        spots = [i for i, c in enumerate(t) if c in "860"]
+        spots = [i for i, c in enumerate(t) if c in "8609"]
         for i in spots:
-            for c in "860":
+            for c in "8609":
                 if c == t[i]:
                     continue
                 u, one = t[:i] + c + t[i + 1:], cost[t[i] + c]
                 put(u, one)
                 for k in spots:
                     if k > i:
-                        for g in "860":
+                        for g in "8609":
                             if g != t[k]:
                                 put(u[:k] + g + u[k + 1:], one + cost[t[k] + g])
         return out
@@ -241,7 +261,7 @@ def read_panel(words, ores):
                     nums = [n for n in (number(x[0]) for x in rs[ri + 1] if abs(x[1] - w[1]) < 6 * w[4]) if n is not None]
                 if nums:
                     got[key] = nums[0]; used.add(ri)
-    if "mass" not in got or not ({"res", "inst"} & set(got)):
+    if "mass" not in got:
         return None
     names = {k: re.sub(r"[^a-z]", "", v.lower()) for k, v in ores.items()}
     scu, lines = None, []
@@ -253,7 +273,8 @@ def read_panel(words, ores):
     hard = max(under, default=(0, None)); hard = hard[1] if hard[0] >= .55 else None
     for ri, row in enumerate(rs):
         text = " ".join(w[0] for w in row)
-        if scu is None and re.search(r"(?i)\bscu\b", text):
+        beside = not ins or 1.5 * ins[4] < row[0][2] - ins[2] < 8.5 * ins[4]  # next to COMPOSITION: the cargo heading further down has SCU too
+        if scu is None and beside and "/" not in text and re.search(r"(?i)\bscu\b", text):
             m = re.search(r"(?i)(\d[\d.,]*)\s*scu|scu\s*:?\s*(\d[\d.,]*)", text)
             scu = number(m[1] or m[2]) if m else None
         if ri in used:
@@ -278,6 +299,8 @@ def read_panel(words, ores):
             lines.append({"k": "inert", "pct": pct, "q": None, "f": None})
     if not (1 <= got["mass"] <= 5e6 and 0 <= got.get("res", 0) <= 100) or sum(parts.values()) > 101.5:
         return None
+    if not ({"res", "inst"} & set(got)) and not (lines and hard):
+        return None
     if got.get("res", 0) == 0 and got.get("inst", 0) == 0 and not parts:
         return None  # the game shows zeros while the scan is still running
     return {"mass": got["mass"], "res": got.get("res"), "mod": got.get("mod"), "inst": got.get("inst"), "scu": scu, "hard": hard, "title": title, "lines": lines,
@@ -298,6 +321,142 @@ def read_signature(words, sigs):
         if hits and (best is None or w[4] > best[1]):
             best = ({"sig": int(n), "ores": [{"k": k, "count": c} for k, c in hits]}, w[4])
     return best[0] if best else None
+
+
+def pills(img):
+    """The signature stands on a small bluish plate under the compass. Finds such plates: [(x0, y0, x1, y1)]"""
+    from PIL import ImageChops, ImageFilter
+    W, H = img.size
+    k = H / 1440
+    x0, y0, x1, y1 = (int(v) for v in (W / 2 - .13 * H, .31 * H, W / 2 + .13 * H, .47 * H))
+    blue = img.crop((x0, y0, x1, y1)).convert("RGB").split()[2]
+    if k > 1.2 or k < .9:
+        blue = blue.resize((int(blue.width / k), int(blue.height / k)))
+    calm = blue.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MinFilter(3))  # stars go, the plate stays
+    lift = ImageChops.subtract(calm, blue.resize((blue.width // 8, blue.height // 8)).filter(ImageFilter.MedianFilter(9)).resize(blue.size))
+    w, h = lift.size
+    out = []
+    for cut in (14, 28, 45):
+        data = lift.point(lambda v: 1 if v > cut else 0).tobytes()
+        done = bytearray(w * h)
+        for i in range(w * h):
+            if not data[i] or done[i]:
+                continue
+            todo, xs, ys, n, per = [i], [i % w] * 2, [i // w] * 2, 0, {}
+            done[i] = 1
+            while todo:
+                j = todo.pop(); n += 1
+                x, y = j % w, j // w
+                per.setdefault(y, []).append(x)
+                xs = [min(xs[0], x), max(xs[1], x)]; ys = [min(ys[0], y), max(ys[1], y)]
+                for m in ((j - 1) if x else j, (j + 1) if x < w - 1 else j, j - w, j + w):
+                    if 0 <= m < w * h and data[m] and not done[m]:
+                        done[m] = 1; todo.append(m)
+            size = max(map(len, per.values()))
+            solid = [y for y, v in per.items() if len(v) > .6 * size]  # a star that touches the plate does not belong to it
+            ys = [min(solid), max(solid)]
+            xs = [min(min(per[y]) for y in solid), max(max(per[y]) for y in solid)]
+            n = sum(len(per[y]) for y in solid)
+            a, b = xs[1] - xs[0] + 5, ys[1] - ys[0] + 5
+            if 10 <= b <= 34 and 2.2 <= a / b <= 7 and n > .6 * (a - 4) * (b - 4):
+                box = tuple(int(v * (k if k > 1.2 or k < .9 else 1)) for v in (xs[0] - 2, ys[0] - 2, xs[1] + 3, ys[1] + 3))
+                box = (box[0] + x0, box[1] + y0, box[2] + x0, box[3] + y0)
+                if all(abs(box[0] - o[0]) + abs(box[2] - o[2]) + abs(box[1] - o[1]) > 12 for o in out):
+                    out.append(box)
+    return out[:4]
+
+
+def read_plate(img, ocr, box, n):
+    """The number of one plate as Windows reads it, several times over: [text]"""
+    from PIL import Image, ImageOps
+    x0, y0, x1, y1 = box
+    h = y1 - y0
+    part = img.crop((int(x0 + 1.5 * h), y0 + 1, x1 - 1, y1 - 1)).convert("L")
+    z = (7, 8, 6, 10)[n % 4]
+    part = part.resize((part.width * z, part.height * z), Image.LANCZOS)
+    part = ImageOps.invert(ImageOps.autocontrast(part, cutoff=((20, 1), (45, 1), (30, 4), (20, 1))[n % 4]))
+    gap = part.height
+    sheet = Image.new("L", (part.width * 3 + gap * 4, part.height * 3), 255)
+    for i in range(3):
+        sheet.paste(part, (gap + i * (part.width + gap), part.height))
+    return [w[0] for w in ocr(sheet.convert("RGB"))]
+
+
+# how the reader sees the game's digits: the zero has a dot inside and comes out as 9, 8 or 6
+SEEN = {"0": {"9": .5, "8": .2, "6": .12, "0": .3, "g": .4, "o": .3, "q": .2, "e": .2, "a": .1, "d": .2, "3": .05, "5": .04}, "1": {"1": .9, "i": .5, "l": .5, "j": .3, "t": .1, "7": .05},
+        "2": {"2": .95, "z": .3}, "3": {"3": .9, "8": .04, "5": .04}, "4": {"4": .95, "a": .1}, "5": {"5": .9, "s": .4, "6": .05, "3": .03}, "6": {"6": .9, "8": .05, "5": .04, "g": .05, "0": .03, "b": .2},
+        "7": {"7": .95, "1": .04, "z": .1, "t": .1}, "8": {"8": .85, "6": .06, "0": .04, "3": .05, "g": .1, "9": .05, "b": .2}, "9": {"9": .9, "g": .4, "0": .04, "8": .05, "q": .2}}
+
+
+def number_like(texts):
+    """Pieces that look like a signature, digits only, letters kept where the reader took a digit for one"""
+    out = []
+    for t in " ".join(texts).lower().replace("ß", "8").split():
+        t = re.sub(r"[^0-9a-z,.]", "", t).strip(",.")
+        m = re.fullmatch(r"([0-9a-z]{1,3})[,.]([0-9a-z]{3})|([0-9a-z]{4,5})", t)
+        core = (m[1] + m[2]) if m and m[1] else m[3] if m else ""
+        if core and sum(c.isdigit() or c in "gq" for c in core) * 2 >= len(core) and any(c.isdigit() for c in core):
+            out.append(core)
+    return out
+
+
+def groups(db, place):
+    """{signature: how likely (log)} for every ore and size of group; ores of this star system first"""
+    rocks, here, out = (db.get("mining") or {}).get("rocks") or [], here_ores(db, place), {}
+    for r in rocks:
+        lo, hi = r.get("cl") or [1, 3]
+        for c in range(1, 26 if hi > 8 else 9):
+            if r.get("sig"):
+                far = 0 if lo <= c <= hi else 1 if c <= hi + 1 else 3
+                v = r["sig"] * c
+                out[v] = max(out.get(v, -99), -far - (4 if here and r["k"] not in here else 0) - (1 if hi > 8 else 0))
+    return out
+
+
+def weigh(reads, chances):
+    """Every possible signature with the likelihood of the given readings: [(log, value)] best first"""
+    import math
+    got = []
+    for value, start in chances.items():
+        t, total = str(value), start
+        for r in reads:
+            total += max(sum(math.log(SEEN[a].get(b, .004)) for a, b in zip(t, r)) if len(r) == len(t) else -14, -14)
+        got.append((total, value))
+    return sorted(got, reverse=True)
+
+
+class Plate:
+    """Readings of the last seconds together decide which signature it is."""
+    def __init__(self, span=6):
+        self.span, self.looks = span, []
+
+    def put(self, reads, db, place, now):
+        self.looks = [x for x in self.looks if now - x[0] < self.span]
+        if self.looks and reads and max(map(len, reads)) != max(map(len, self.looks[-1][1])):
+            self.looks = []  # another rock
+        if reads:
+            self.looks.append((now, reads))
+        every = [r for _, rs in self.looks for r in rs]
+        if not reads or len(every) < 2:
+            return None
+        chances = groups(db, place)
+        best = weigh(every, chances)[:2]
+        if not best or best[0][0] - chances[best[0][1]] < -3.6 * len(every) or (len(best) > 1 and best[0][0] - best[1][0] < 1.2):
+            most = max(every, key=every.count)  # clearly a number, but no rock has it: say so
+            if every.count(most) >= 3 and most.isdigit() and int(most) >= 1000 and (not best or best[0][0] - chances[best[0][1]] < -3.6 * len(every)):
+                return {"sig": int(re.sub(r"([689])\1$", "00", most)), "ores": []}
+            return None
+        v = best[0][1]
+        here = here_ores(db, place)
+        hits = {}
+        for r in (db.get("mining") or {}).get("rocks") or []:
+            if r.get("sig") and v % r["sig"] == 0:
+                c, (lo, hi) = v // r["sig"], r.get("cl") or [1, 3]
+                far = (4 if here and r["k"] not in here else 0) + (0 if lo <= c <= hi else 1 if c <= hi + 1 else 3 if c <= max(hi, 8) else 99)
+                if far < 50:
+                    hits[r["k"]] = min(hits.get(r["k"], (99, c)), (far, c))
+        near = min(x[0] for x in hits.values())
+        return {"sig": v, "ores": [{"k": k, "count": c} for k, (far, c) in sorted(hits.items(), key=lambda x: (x[1], x[0])) if far <= near + 1][:4]}
 
 
 def read_loadout(words, gear):
@@ -505,9 +664,339 @@ def lost_share(img, ocr, words):
     return value, -effect if effect and effect <= 80 else None
 
 
-RIGHT = (.24, .42, .58, .92)  # SCAN RESULTS, COMPOSITION and CARGO
+RIGHT = (.22, .38, .6, .92)  # SCAN RESULTS, COMPOSITION and CARGO
 LOW = (.2, .72, .56, .92)     # CARGO alone, enlarged more
 TAG = (-.2, .3, .2, .5)       # the signature under the compass
+
+
+def read_cells(img, ocr, cells, p, h, n):
+    """cells: [(name, x0, x1, middle, half height in lines)]. Every small value enlarged, three times in a row, on one sheet."""
+    from PIL import Image, ImageChops, ImageFilter, ImageOps
+    zoom = (44, 54, 38, 48)[n % 4] / max(h, 6)
+    W, H = img.size
+    ready, wide = [], 0
+    for name, x0, x1, y, r_ in cells:
+        box = tuple(int(v) for v in (max(0, x0), max(0, y - r_ * p), min(W, x1), min(H, y + r_ * p)))
+        if box[2] - box[0] < 6 or box[3] - box[1] < 6:
+            continue
+        cut = img.crop(box).convert("RGB")
+        cr, cg, cb = cut.split()
+        one = cr if n % 2 else ImageChops.lighter(cr, cg)  # yellow, white, green and red letters are all light here, the blue sky is not
+        lo, hi = one.filter(ImageFilter.BoxBlur(1)).getextrema()
+        if hi - lo < 28:
+            continue  # nothing is written here
+        one = ImageOps.invert(ImageOps.autocontrast(one, cutoff=((30, 1), (45, 2), (20, 1), (55, 1))[n % 4])).resize((max(1, int(cut.width * zoom)), max(1, int(cut.height * zoom))), Image.LANCZOS)
+        ready.append((name, one, box)); wide = max(wide, (one.width + 30) * (1 if name[0] in "nh" else 3) + 60)
+    out, half = {}, -(-len(ready) // 2)
+    for part in (ready[:half], ready[half:]):
+        if not part:
+            continue
+        sheet = Image.new("RGB", (int(wide), sum(o.height + 26 for _, o, _ in part) + 26), (255, 255, 255))
+        y, bands = 26, []
+        for name, one, box in part:
+            for t in range(1 if name[0] in "nh" else 3):
+                sheet.paste(one, (30 + t * (one.width + 30), y))
+            bands.append((name, y, y + one.height, one.width + 30)); y += one.height + 26
+        for w in ocr(sheet):
+            c = w[2] + w[4] / 2
+            for name, y0, y1, step_ in bands:
+                if y0 <= c <= y1:
+                    out.setdefault(name, []).append((w[0], int((w[1] - 25) // step_), w[1])); break
+    pics = {name: one for name, one, _ in ready if name[0] in "mrpqist"}
+
+    def value(name, fits):
+        """the reading that most of the three copies agree on"""
+        got = {}
+        for t, copy, _ in sorted(out.get(name, []), key=lambda z: z[2]):
+            got[copy] = got.get(copy, "") + t
+        good = [(v, t) for v, t in ((fits(t), t) for t in got.values()) if v is not None]
+        if not good:
+            return None
+        best = max(good, key=[g[0] for g in good].count)
+        fixed = fits(round_zeros(pics[name], best[1]))
+        return best[0] if fixed is None else fixed
+
+    value.pics = pics
+
+    def num(t, lo, hi, pct=False):
+        t = re.sub(r"(?i)scu.*$", "", percent(t))
+        t = re.sub(r"^[^0-9A-Za-z]+", "", t).replace("%", "").replace(",", ".").rstrip(".;:'")
+        v = number(t.replace(".", "") if hi > 9999 else t)
+        return v if v is not None and lo <= v <= hi else None
+    return value, out, {name: box for name, _, box in ready}, num
+
+
+def glyphs(pic, cut):
+    """Dark columns of an enlarged value: [(from, to)]"""
+    row = pic.resize((pic.width, 1), 4).tobytes()
+    top, runs, on = max(row), [], None
+    for x, v in enumerate(row + bytes([top])):
+        if v < top - cut:
+            on = x if on is None else on
+        elif on is not None:
+            runs.append((on, x)); on = None
+    return runs
+
+
+def lone_share(pic, ocr):
+    """Windows does not see a lonely '16%' or '-30%'. Without the minus and set close together, like one long word, it does."""
+    from PIL import Image, ImageOps
+    runs = glyphs(pic, 14)
+    ink = lambda b: ImageOps.invert(pic.crop((b[0], 0, b[1], pic.height))).point(lambda v: 255 if v > 90 else 0).getbbox()
+    solid = [b for b in runs if (lambda z: z and z[3] - z[1] > .3 * pic.height)(ink(b))]  # a minus or a dot is flat
+    if len(solid) < 2:
+        return None
+    a, b = max(0, solid[0][0] - 2), min(pic.width, solid[-1][1] + 2)
+    if b - a > 3.2 * pic.height:
+        return None
+    part, got = pic.crop((a, 0, b, pic.height)), []
+    for k, gap in ((1, 0), (1.3, 0), (.8, 2), (1.6, 0)):
+        p = part.resize((max(1, int(part.width * k)), max(1, int(part.height * k))), Image.LANCZOS)
+        strip = Image.new("RGB", ((p.width + gap) * 4 + 40, p.height + 40), (255, 255, 255))
+        for n in range(4):
+            strip.paste(p, (20 + n * (p.width + gap), 20))
+        text = "".join(w[0] for w in ocr(strip))
+        for x in re.findall(r"[0-9OoQDSlIgB]{1,3}(?=%)", re.sub(r"[0oO]/[0oO]", "%", text)):
+            v = number(round_zeros(part, x.replace("g", "9") + "%")[:-1])
+            if v is not None and v <= 100:
+                got.append(v)
+        if got and max(map(got.count, got)) >= 2:
+            break
+    return max(got, key=got.count) if got else None
+
+
+def written(pic):
+    """How many figures stand in the cell; a single star is not one"""
+    from PIL import ImageOps
+    dark = ImageOps.invert(pic)
+    z = [dark.crop((a, 0, b, pic.height)).point(lambda v: 255 if v > 90 else 0).getbbox() for a, b in glyphs(pic, 30)]
+    return sum(1 for q in z if q and .3 * pic.height < q[3] - q[1])
+
+
+def only_zeros(pic):
+    """'0.00' with the dotted zeros: three figures, each the same upside down, all alike"""
+    from PIL import ImageChops, ImageOps, ImageStat
+    dark = ImageOps.invert(pic)
+    for cut in (14, 30, 50, 80):
+        figs = []
+        for a, b in glyphs(pic, cut):
+            g = dark.crop((a, 0, b, pic.height)); z = g.point(lambda v: 255 if v > 90 else 0).getbbox()
+            if z and z[3] - z[1] > .3 * pic.height:
+                figs.append(g.crop((0, z[1], g.width, z[3])).resize((24, 36)))
+        if len(figs) == 3:
+            off = lambda x, y: ImageStat.Stat(ImageChops.difference(x, y)).mean[0] / max(1, ImageStat.Stat(x).mean[0])
+            return all(off(f, ImageOps.flip(f)) < ROUND for f in figs) and off(figs[0], figs[1]) < .45 and off(figs[1], figs[2]) < .45
+    return False
+
+
+def zeroed(vals):
+    """The most frequent value; when the same number was also read with a zero in place of a 9, 8 or 6, that one: a zero is never invented."""
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return None
+    best = max(vals, key=vals.count)
+    a = f"{best:.2f}"
+    for v in set(vals):
+        b = f"{v:.2f}"
+        if len(a) == len(b) and a != b and all(x == y or (y == "0" and x in "986") for x, y in zip(a, b)) and vals.count(v) * 5 >= vals.count(best):
+            best, a = v, b
+    return best
+
+
+def round_zeros(pic, text):
+    """A dotted zero looks the same upside down, 9 and 6 do not: that tells them apart where Windows reads 9 or 6."""
+    from PIL import ImageChops, ImageStat, ImageOps
+    t = re.sub(r"^[^0-9A-Za-z]+", "", text)
+    if not re.search(r"[96]", t):
+        return text
+    w, h = pic.size
+    small = pic.resize((w, 1), 4).tobytes(), pic.resize((1, h), 4).tobytes()
+    want = len(re.sub(r"[.,]", "", t))
+    for cut in range(8, 120, 6):
+        top = max(small[0])
+        runs, on = [], None
+        for x, v in enumerate(small[0]):
+            ink = v < top - cut
+            if ink and on is None:
+                on = x
+            if not ink and on is not None:
+                runs.append((on, x)); on = None
+        if on is not None:
+            runs.append((on, w))
+        big = [b for b in runs if b[1] - b[0] > .22 * h]  # digits; dots and stars are narrower
+        if len(big) >= want:
+            break
+    else:
+        return text
+    big = big[-want:] if "%" not in t else big[:want]
+    rowink = ImageOps.invert(pic).point(lambda v: 255 if v > 110 else 0).getbbox()
+    out, k = [], 0
+    for c in t:
+        if c in ".,":
+            out.append(c); continue
+        if c in "96" and k < len(big):
+            g = ImageOps.invert(pic.crop((big[k][0], 0, big[k][1], h)))
+            box = g.point(lambda v: 255 if v > 90 else 0).getbbox()
+            if box and box[3] - box[1] > .3 * h:
+                g = g.crop((0, box[1], g.width, box[3]))
+                diff = ImageStat.Stat(ImageChops.difference(g, ImageOps.flip(g))).mean[0] / max(1, ImageStat.Stat(g).mean[0])
+                ZEROS.append((c, round(diff, 2)))
+                if diff < ROUND:
+                    c = "0"
+        out.append(c); k += 1
+    return "".join(out)
+
+
+ROUND, ZEROS = .46, []
+
+
+def close_look(img, ocr, words, n):
+    """The labels of SCAN RESULTS are read easily, the small values are not. Each value is cut out of its place next to the
+    labels, enlarged and shown three times in a row, all on one sheet. Returns the panel's words with the values put in place."""
+    own = own_panels(words)
+    lab = {k: next((w for w in own if like(w[0], LABELS[k], .74)), None) for k in ("mass", "res", "inst")}
+    have = [(i, lab[k]) for i, k in enumerate(("mass", "res", "inst")) if lab[k]]
+    if len(have) < 2:
+        return None
+    (i, a), (j, b) = have[0], have[-1]
+    mid = lambda w: w[2] + w[4] / 2
+    p = (mid(b) - mid(a)) / (j - i)  # from line to line
+    h, left = sorted(w[4] for _, w in have)[len(have) // 2], sum(w[1] for _, w in have) / len(have)
+    if not .8 * h < p < 4 * h:
+        return None
+    res = mid(a) + (1 - i) * p  # the middle of the RESISTANCE line
+    cells = [("mass", left + 6.5 * p, left + 9.25 * p, res - p, .5), ("mod", left + 4.9 * p, left + 7.1 * p, res, .5), ("res", left + 7.25 * p, left + 9.25 * p, res, .5), ("inst", left + 6.3 * p, left + 9.12 * p, res + p, .5),
+             ("hard", left + 1.6 * p, left + 8.2 * p, res + 1.98 * p, .5), ("scu", left + 5.7 * p, left + 9.25 * p, res + 3.33 * p, .6)]
+    low = [w for w in words if res + 5.5 * p < mid(w) < res + 12.5 * p and left + 1.9 * p < w[1] < left + 4.4 * p and len(re.sub(r"[^A-Za-z]", "", w[0])) >= 3 and not like(w[0], "cargo", .7)]
+    lines = []
+    for w in sorted(low, key=mid):
+        if not lines or mid(w) - lines[-1][0] > .35 * p:
+            lines.append((mid(w), w[1]))
+    if lines:
+        gaps = [b[0] - a[0] for a, b in zip(lines, lines[1:])]
+        step = min([g for g in gaps if .5 * p < g < .85 * p], default=.68 * p)
+        full = [lines[0]]
+        for y, x in lines[1:]:  # a line that was not read stands between two others
+            while y - full[-1][0] > 1.6 * step:
+                full.append((full[-1][0] + step, full[-1][1]))
+            full.append((y, x))
+        while full[0][0] - step > res + 5.8 * p:
+            full.insert(0, (full[0][0] - step, full[0][1]))
+        lines = full[:8]
+        for m, (y, x) in enumerate(lines):
+            cells += [(f"p{m}", x - 2.95 * p, x - .3 * p, y, .33), (f"n{m}", x - .15 * p, x + 4.35 * p, y, .33), (f"q{m}", x + 4.3 * p, x + 6.05 * p, y, .33)]
+    value, out, where, num = read_cells(img, ocr, cells, p, h, n)
+    got = {"mass": value("mass", lambda t: num(t, 1, 5e6)), "inst": value("inst", lambda t: num(t, 0, 9999)), "scu": value("scu", lambda t: num(t, .01, 5000)),
+           "res": value("res", lambda t: num(t, 0, 100) if "%" in percent(t) else None), "mod": value("mod", lambda t: num(t, 1, 80) if "%" in percent(t) else None)}
+    for k in ("mod", "res"):
+        if got[k] is None and k in value.pics:
+            got[k] = lone_share(value.pics[k], ocr)
+    if got["inst"] is None and got["res"] in (None, 0) and "inst" in value.pics and only_zeros(value.pics["inst"]):
+        got["inst"] = got["res"] = 0.0  # 0% and 0.00 stand together: ice and the like
+    if got["mod"] is not None and got["mod"] > 80:
+        got["mod"] = None
+    if got["mod"] is not None and "mod" not in where:
+        got["mod"] = None
+    made = [(LABELS[k].upper() + ":", left, res + (m - 1) * p - h / 2, 5 * h, h) for m, k in enumerate(("mass", "res", "inst"))]
+    def put(text, name, right=False):
+        x0, y0, x1, y1 = where[name]
+        width = h * .6 * len(text)
+        made.append((text, x1 - width if right else x0, (y0 + y1) / 2 - h * .4, width, h * .8))
+    for k in ("mass", "inst"):
+        if got[k] is not None:
+            put(f"{got[k]:g}" if got[k] < 1e5 else str(int(got[k])), k, True)
+    if got["res"] is not None:
+        if got["mod"] is not None:
+            put(f"-{got['mod']:g}%", "mod")
+        put(f"{got['res']:g}%", "res", True)
+    for t, _, _ in out.get("hard", []):
+        if len(re.sub(r"[^A-Za-z]", "", t)) >= 4:
+            put(t, "hard")
+    if got["scu"] is not None:
+        put(f"{got['scu']:g}", "scu"); made.append(("SCU", where["scu"][2] - 2 * h, made[-1][2], 2 * h, h * .8))
+    for m, (y, x) in enumerate(lines):
+        share = value(f"p{m}", lambda t: num(t, .01, 100))
+        if share is None:
+            continue
+        put(f"{share:g}%", f"p{m}")
+        texts = [z[0] for z in sorted(out.get(f"n{m}", []), key=lambda z: z[2])]
+        if not any(len(bare(t)) >= 3 for t in texts):
+            texts = [w[0] for w in words if abs(mid(w) - y) < .3 * p and x - .3 * p < w[1] < x + 4 * p]
+        if texts:
+            put(" ".join(texts), f"n{m}"); made[-1:] = [(t, made[-1][1] + 3 * h * e, *made[-1][2:]) for e, t in enumerate(texts)]
+        q = value(f"q{m}", lambda t: (lambda v: int(v) if v and v == int(v) else None)(num(t, 1, 1000)))
+        if q is not None and q >= 10:
+            put(str(q), f"q{m}")
+    head = [w for w in words if res - 2.7 * p < mid(w) < res - 1.5 * p and left - p < w[1] < left + 8 * p]
+    return head + made, got["mod"] or ("mod" in value.pics and bool(got["res"]) and written(value.pics["mod"]) >= 2)
+
+
+def cargo_look(img, ocr, words, ores, n):
+    """The CARGO list, every amount and quality enlarged in its own place."""
+    head = next((w for w in words if like(w[0], "cargo", .72)), None)
+    if not head:
+        return None
+    mid = lambda w: w[2] + w[4] / 2
+    names = {k: re.sub(r"[^a-z]", "", v.lower()) for k, v in ores.items()}
+    def ore(texts):
+        if any(like(t, "inert", .72) or like(t, "materials", .72) for t in texts):
+            return 1, "inert"
+        return max(((difflib.SequenceMatcher(None, c, v).ratio(), k) for t in texts for c in {bare(t), bare(re.sub(r"(?i)^.*?scu", "", t))} if len(c) >= 3 and c != "scu" for k, v in names.items()), default=(0, None))
+    h = head[4]
+    spots = [(mid(w), w[1], w[4]) for w in sorted(words, key=mid) if 1.5 * h < mid(w) - mid(head) < 16 * h and -h < w[1] - head[1] < 9 * h and len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4 and not re.match(r"^\d", w[0]) and ore([w[0]])[0] >= .66 and not like(w[0], "materials", .72)]
+    lines = []
+    for y, x, t in spots:
+        if not lines or y - lines[-1][0] > .5 * h:
+            lines.append((y, x))
+    if not lines:
+        return None
+    gaps = sorted(b[0] - a[0] for a, b in zip(lines, lines[1:]))
+    step = next((g for g in gaps if .6 * h < g < 1.5 * h), .95 * h)
+    full = [lines[0]]
+    for y, x in lines[1:]:
+        parts = max(1, round((y - full[-1][0]) / step)); y0, x0 = full[-1]
+        full += [(y0 + (y - y0) * e / parts, x0 + (x - x0) * e / parts) for e in range(1, parts + 1)]
+    while full[0][0] - step > mid(head) + 2.9 * step:
+        full.insert(0, (full[0][0] - step, full[0][1]))
+    full = (full + [(full[-1][0] + step, full[-1][1])])[:14]
+    small, cells = .75 * step, [("total", head[1] + head[3] + .3 * h, head[1] + 13.6 * h, mid(head), .75)]
+    for m, (y, x) in enumerate(full):
+        cells += [(f"p{m}", x - 4.9 * step, x - .08 * step, y, .5), (f"n{m}", x - .1 * step, x + 7.3 * step, y, .5), (f"q{m}", x + 7.4 * step, x + 10.7 * step, y, .5)]
+    value, out, where, num = read_cells(img, ocr, cells, step, small, n)
+    def both(t):
+        m = re.search(r"([\dOo.,]+)\s*[/|l]\s*([\dOo.,]+)", re.sub(r"(?i)scu.*$", "", t))
+        a, b = (num(m[1], 0, 5000), num(m[2], 1, 5000)) if m else (None, None)
+        return (a, b) if a is not None and b and a <= b + .01 else None
+    total = value("total", both)
+    if not total:
+        c = cargo_lines(words, ores)
+        total = (c["total"], c["cap"]) if c else None
+    if not total:
+        return None
+    lines = []
+    for m, (y, x) in enumerate(full):
+        amount = value(f"p{m}", lambda t: num(t, .01, 5000))
+        texts = [z[0] for z in out.get(f"n{m}", [])] + [w[0] for w in words if abs(mid(w) - y) < .35 * step and x - .5 * step < w[1] < x + 7 * step]
+        sure, k = ore(texts)
+        if sure < .66:
+            continue
+        q = value(f"q{m}", lambda t: num(t, 10, 1000)) if k != "inert" else None
+        lines.append({"k": k, "scu": amount, "q": int(q) if q else None, "f": form_of([(t,) for t in texts])})
+    return {"total": total[0], "cap": total[1], "lines": [l for l in lines if l["scu"] is not None], "rows": lines}
+
+
+def alike(a, b):
+    """Two readings of one mass? The dotted zero is taken for 9, 8 or 6; one more digit may be wrong."""
+    a, b = str(int(a)), str(int(b))
+    return len(a) == len(b) and sum(0 if x == y else .3 if {x, y} <= set("0689") else 1 for x, y in zip(a, b)) < 1.3
+
+
+def true_mass(vals):
+    import math
+    vals = [str(int(v)) for v in vals]
+    size = max(map(len, vals), key=[len(v) for v in vals].count)
+    vals = [v for v in vals if len(v) == size]
+    return float("".join(max("0123456789", key=lambda d: sum(math.log(SEEN[d].get(v[i], .01)) for v in vals)) for i in range(size)))
 
 
 class Vote:
@@ -519,15 +1008,18 @@ class Vote:
         if r:
             self.looks.append((now, r))
         self.looks = [x for x in self.looks if now - x[0] < self.span]
-        masses = [x[1]["mass"] for x in self.looks]
-        mass = next((m for m in reversed(masses) if masses.count(m) >= 2), None)
-        if not r or mass is None:
+        if not r:
             return None
-        same = [x[1] for x in self.looks if x[1]["mass"] == mass]
+        same = [x[1] for x in self.looks if alike(x[1]["mass"], r["mass"])]
+        if len(same) < 2:  # another rock or a misreading: the next look decides, the old rock is not shown as fresh
+            return None
+        mass = true_mass([x["mass"] for x in same])
         most = lambda vals: max(vals, key=vals.count) if vals else None
-        out = {"mass": mass, **{k: most([s[k] for s in same if s.get(k) is not None]) for k in ("inst", "scu", "hard", "title")}}
-        pairs = [(s["res"], s.get("mod")) for s in same if s.get("res") is not None][-5:]
+        out = {"mass": mass, **{k: most([s[k] for s in same if s.get(k) is not None]) for k in ("hard", "title")}, **{k: zeroed([s.get(k) for s in same]) for k in ("inst", "scu")}}
+        pairs = [(s["res"], s.get("mod")) for s in same if s.get("res") is not None][-6:]
         out["res"], out["mod"] = most(pairs) or (None, None)
+        if out["mod"] is None:
+            out["mod"] = most([m for v, m in pairs if m and v == out["res"]])
         lines = {}  # each line is known by its percentage; seen twice, it counts
         for one in same:
             count = {}
@@ -539,7 +1031,7 @@ class Vote:
         for n, pct, v in good:
             if total + pct <= 101.5:
                 total += pct
-                out["lines"].append({"k": most([l["k"] for l in v]), "pct": pct, "q": most([l["q"] for l in v if l["q"] is not None]), "f": most([l.get("f") for l in v if l.get("f")])})
+                out["lines"].append({"k": most([l["k"] for l in v]), "pct": pct, "q": zeroed([l["q"] for l in v]), "f": most([l.get("f") for l in v if l.get("f")])})
         if any(l["k"] == "inert" for l in out["lines"]):
             for l, v in zip(out["lines"], add_to([l["pct"] for l in out["lines"]], 100)):
                 l["pct"] = v
@@ -693,10 +1185,10 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
-    hold = Hold()
+    hold = Hold(live.get("hold"))
     rock, fit, db, db_at = Vote(), Steady(), {}, 0
     deep = front = turn = panel_at = 0
-    share_of, doubt = {}, {}
+    plate, doubt, share_of = Plate(), {}, {}
     labels, marks = Tally(span=40), Tally(span=12)
     while True:
         try:
@@ -728,44 +1220,69 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                         live["check"] = "fail"
                 names, sigs = known(db, live.get("location") or [])
                 seen = []
-                panel_on = time.time() - panel_at < 6 or turn % 2 == 0  # without a scan panel the names and distances go first
+                panel_on = True  # without a scan panel the names and distances go first
                 side = zone(img, ocr, RIGHT, 3, turn % 3) if panel_on else []  # two looks of three with dark letters on white
-                tag = zone(img, ocr, TAG, 4, turn // 2)
-                r, s = read_panel(side, names), read_signature(tag, sigs)
-                if r:
+                r, s = read_panel(side, names), None
+                try:
+                    fine, effect = (close_look(img, ocr, side, turn) if side else None) or (None, None)
+                    r2 = read_panel(fine, names) if fine else None
+                    if r2 and r2["res"] is None:  # Windows skips a short lonely '23%'
+                        near = share_of.get(r2["mass"])
+                        v = lost_share(img, ocr, fine) if not near or time.time() - near[0] > 4 else near[1]
+                        if v:
+                            r2["res"], r2["mod"] = v[0], v[1] or (-effect if effect and effect is not True else None)
+                            share_of = {r2["mass"]: (near[0] if near and v is near[1] else time.time(), v)}
+                except Exception as e:
+                    r2 = None
+                    live["slip"] = f"{type(e).__name__}: {e}"[:120]
+                known_mods = {abs(int(v)) for g in ("lasers", "modules") for x in (db.get("gear") or {}).get(g) or [] for k, v in (x.get("mod") or {}).items() if "resist" in k}
+                for one_ in (r, r2):
+                    if one_ and one_.get("mod") and abs(int(one_["mod"])) not in known_mods and int(abs(one_["mod"]) // 10 * 10) in known_mods:
+                        one_["mod"] = -(abs(one_["mod"]) // 10 * 10)  # 38 is the dotted zero of 30
+                if r2 and r2["res"] is not None and not r2["mod"] and effect:  # something is written there: it is the effect of the laser on this ship
+                    now_on = {x.lower() for x in ((live.get("loadout") or fit.last or {}).get("lasers") or [])}
+                    own_ = [x["mod"].get("resistance") for x in (db.get("gear") or {}).get("lasers") or [] if x["n"].lower() in now_on and x.get("mod")]
+                    if len(own_) == 1 and own_[0]:
+                        r2["mod"] = own_[0]
+                if r or r2:
                     panel_at = time.time()
-                if r and share_of.get(r["mass"], (0,))[0] < 3:  # the short percentages get a closer look a few times per rock
-                    v = lost_share(img, ocr, side)
-                    if v:
-                        r["res"], r["mod"] = v
-                        share_of = {r["mass"]: (share_of.get(r["mass"], (0,))[0] + 1, v)}
-                elif r:
-                    r["res"], r["mod"] = share_of[r["mass"]][1]
-                    if turn % 12 == 0:
-                        share_of = {}  # the laser may have been switched on or off meanwhile
-                if not r and turn % 3 == 0:  # other screens and layouts: search the whole picture now and then
+                reads = []
+                for box in pills(img):
+                    reads += number_like(read_plate(img, ocr, box, turn))
+                s = plate.put(reads, db, live.get("location") or [], time.time())
+                if s:
+                    marks.add(s["sig"], s, time.time()); marks.add(s["sig"], s, time.time())
+                sure_sig = bool(s)
+                if not r and not r2 and turn % 8 == 3:  # other screens and layouts: search the whole picture now and then
                     r, s2 = look(img, ocr, names, sigs, seen)
                     s = s or s2
-                low = side if turn % 4 or not live.get("mining") else zone(img, ocr, LOW, 4.5, turn // 4 % 3)
-                full = hold.put(cargo_lines(low, names), time.time())
+                low = side if side and not (live.get("mining") and turn % 6 == 5) else zone(img, ocr, LOW, 4.5, turn // 6 % 3)
+                full = None
+                if turn % 5 == 0 or not hold.done():
+                    try:
+                        full = hold.put(cargo_look(img, ocr, low, names, turn), time.time())
+                    except Exception as e:
+                        live["slip"] = f"cargo {type(e).__name__}: {e}"[:120]
+                if full is None:
+                    full = hold.put(cargo_lines(low, names), time.time())
                 if full:
                     live["hold"] = {**full, "at": int(time.time())}
                     sure = add_up(full)
                     if sure:
                         mined(sure)
-                seen += side + tag
-                if live.get("mining") or r:  # these names only mean something on the mining screen
+                seen += side
+                if live.get("mining") or r or r2:  # these names only mean something on the mining screen
                     gear = {k: [x["n"] for x in (db.get("gear") or {}).get(k) or []] for k in ("lasers", "modules")}
                     got = read_loadout(seen, gear)
                     if time.time() >= deep:  # often until the gear is known, then now and then
-                        deep = time.time() + (20 if fit.shown else 5)
+                        deep = time.time() + (90 if fit.shown else 2)
                         small = small_print(img, ocr)
                         tries = [x for x in [got, *(read_loadout(w, gear) for w in small)] if x]
                         slots = {x["n"]: x.get("slots") or 0 for x in (db.get("gear") or {}).get("lasers") or []}
                         most = max((slots.get(l, 0) for x in tries for l in x["lasers"]), default=0) or 3  # more modules than the laser holds: misread
                         got = max([x for x in tries if len(x["modules"]) <= most], key=lambda x: (len(x["modules"]), len(x["lasers"])), default=None)
                         if got:
-                            deep = min(deep, time.time() + (0 if got != fit.last else 20 if fit.shown else 5))
+                            deep = min(deep, time.time() + (0 if got != fit.last else 90 if fit.shown else 6))
                     if got and (fit.last is None or len(got["modules"]) >= len(fit.last["modules"]) or got == fit.last):
                         new = fit.put(got)
                         if new:
@@ -781,7 +1298,18 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 live["eyes"] = "ok"
                 turn += 1
                 now = time.time()
-                new = rock.put(r, now)
+                agree = r and r2 and alike(r["mass"], r2["mass"])
+                if r2:  # the enlarged values count, the quick reading only fills what is missing
+                    if agree:
+                        r2 = {**r2, **{k: r[k] for k in ("inst", "scu", "hard", "title") if r2.get(k) is None}}
+                        if r2["res"] is None:
+                            r2["res"], r2["mod"] = r["res"], r["mod"]
+                        if abs(sum(l["pct"] for l in r2["lines"]) - 100) > 1.5 and abs(sum(l["pct"] for l in r["lines"]) - 100) < abs(sum(l["pct"] for l in r2["lines"]) - 100):
+                            r2["lines"] = r["lines"]
+                    r = r2
+                new = rock.put(r, now) if r else None
+                if agree:
+                    new = rock.put(r, now)
                 if new:
                     was = live.get("rock") or {}
                     live["rock"] = {**new, "at": was["at"] if was.get("mass") == new["mass"] and now - was.get("seen", 0) < 60 else int(now), "seen": int(now)}
@@ -789,7 +1317,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                     extra, mid = [] if s or turn % 3 else piece(img, ocr, turn // 3), aim(img, ocr, turn)
                     seen += mid  # so that the iPad shows what was read there
                     s = s or read_signature(mid, sigs) or read_signature(extra, sigs)
-                    if s:
+                    if s and not sure_sig:
                         marks.add(s["sig"], s, now)
                     found, spots = {}, {}
                     local = here_ores(db, live.get("location") or [])
@@ -820,11 +1348,14 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 fresh_ = labels.now(now)
                 newest = max((x[2] for x in fresh_), default=0)
                 live["contacts"] = [{"k": k, "m": m} for k, m, at in sorted(fresh_, key=lambda x: -x[2]) if newest - at < 4][:1]
-                for _, v, last in marks.now(now):
-                    if last == now and ((live.get("signal") or {}).get("sig") != v["sig"] or now - live["signal"]["at"] > 60):
-                        live["signal"] = {**v, "at": int(now)}
+                for _, v, last in sorted(marks.now(now), key=lambda x: x[2])[-1:]:
+                    was = live.get("signal") or {}
+                    if last == now or now - last < 1.5:
+                        live["signal"] = {**v, "at": was["at"] if was.get("sig") == v["sig"] and now - was.get("seen", 0) < 30 else int(now), "seen": int(now)}
+                for c in live["contacts"]:
+                    c["at"] = int(newest)
         except Exception as e:
             live["eyes"] = f"error: {type(e).__name__}: {e}"[:160]
         if once:
             return
-        time.sleep(0.25)
+        time.sleep(0.1)

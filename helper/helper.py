@@ -127,6 +127,29 @@ def telemetry(cfg):
 
 
 book = ledger.Ledger(os.path.join(os.path.dirname(CFG), "StarMinerHistory.json"))
+LAST = os.path.join(os.path.dirname(CFG), "StarMinerHold.json")  # shown at once at the next start
+
+
+def keep_hold():
+    old = None
+    while True:
+        time.sleep(5)
+        now = live.get("hold")
+        if now and now != old and now.get("lines"):
+            try:
+                with open(LAST, "w", encoding="utf-8") as f:
+                    json.dump(now, f)
+                old = dict(now)
+            except OSError:
+                pass
+
+
+try:
+    with open(LAST, encoding="utf-8") as f:
+        live["hold"] = {**json.load(f), "kept": True}
+except (OSError, ValueError):
+    pass
+threading.Thread(target=keep_hold, daemon=True).start()
 
 
 def owner():
