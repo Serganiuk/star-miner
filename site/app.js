@@ -4,7 +4,7 @@ const T = {
     back:'← Назад', refined:'перероблена', raw:'сира', noprice:'немає ціни', perscu:'за 1 SCU', sigfound:'Сигнатура', stones:'каменів у групі', nosig:'Такої сигнатури немає. Перевір число або введи назву руди.', none:'Нічого не знайдено.',
     res:'Resistance', inst:'Instability', sig:'Сигнатура 1 каменю', dens:'Щільність, г/см³', tier:'Рідкість', how:'Чим копати', sellref:'Де продати перероблену', sellraw:'Де продати сиру', sellgem:'Де продати', where:'Де шукати', yield:'Де краще переробляти', inside:'Що всередині', share:'частка серед покладів', quality:'якість', more:'Показати ще', best:'Чим краще ламати', openCalc:'Порахувати цей камінь', volatile:'Нестабільна руда: може вибухнути під час перевезення.', old:'стара ціна', days:'дн. тому', today:'сьогодні', cluster:'каменів разом',
     system:'Система', find:'Назва місця', orefilter:'Руда', any:'Будь-яка', mbase:'майнінгових баз',
-    crack:'Чи зламаю', worth:'Ціна каменю', refine:'Сира чи переробка', trip:'Рейс і команда', mass:'Маса, кг', vol:'SCU каменю або вантажу', instS:'Instability зі сканера', resS:'Resistance, %', shipL:'Корабель', heads:'Активних лазерів', laser:'Лазер', module:'Модуль', gadget:'Гаджет', no:'Немає',
+    build:'Збірка', bare:'Лише лазер', passiveOn:'З пасивними', allOn:'Активні увімкнено', breakP:'Потужність зламу', extP:'Витягування', heavy:'Найважчий камінь, кг', atres:'resistance', costb:'Ціна збірки', cheapest:'найдешевше', partprice:'без частин, які не продаються', addcmp:'Додати до порівняння', cmp:'Порівняння збірок', del:'Прибрати', buildnote:'Бонуси перемножуються, як у калькуляторах гравців. Найважчий камінь є оцінкою за формулою гравців. На MOLE потужність вказана для всіх увімкнених лазерів разом.', effectsL:'Ефекти', cmphint:'Додай дві або більше збірок, щоб порівняти їх поруч.', crack:'Чи зламаю', worth:'Ціна каменю', refine:'Сира чи переробка', trip:'Рейс і команда', mass:'Маса, кг', vol:'SCU каменю або вантажу', instS:'Instability зі сканера', resS:'Resistance, %', shipL:'Корабель', heads:'Активних лазерів', laser:'Лазер', module:'Модуль', gadget:'Гаджет', no:'Немає',
     yes:'Зламаєш', edge:'На межі', nope:'Не зламаєш', power:'Твоя потужність', need:'Потрібно', effres:'Resistance з обладнанням', effinst:'Instability з обладнанням', recs:'Найкраще для цього каменю', apply:'Поставити', model:'Приблизний розрахунок за формулою гравців. Числа вводь зі сканера без впливу лазера.', enter:'Введи масу, resistance та instability зі сканера.', norec:'Жодна комбінація на цьому кораблі не зламає камінь. Клич другий корабель або шукай менший.',
     ore:'Руда', pct:'Частка, %', scuk:'SCU, якщо знаєш', addore:'Додати руду', total:'Разом', est:'Введи загальні SCU і частку кожної руди, або одразу SCU руди. З маси в кг точно порахувати SCU не можна.',
     scu:'SCU сирої руди', yieldp:'Базовий вихід, %', station:'Станція переробки', bonus:'бонус', cost:'Вартість переробки', rawp:'Продати сирою', refp:'Після переробки', better:'Вигідніше', byraw:'продати сирою', byref:'переробити', gets:'Отримаєш SCU', yieldnote:'50 % є лише стартовим числом. Впиши вихід і вартість, які показує термінал переробки у грі.', methods:'Методи переробки (3 = найбільше)', my:'вихід', mc:'вартість', ms:'швидкість', rawnone:'сиру ніхто не купує',
@@ -16,7 +16,7 @@ const T = {
     back:'← Back', refined:'refined', raw:'raw', noprice:'no price', perscu:'per 1 SCU', sigfound:'Signature', stones:'rocks in the group', nosig:'No match for this signature. Check the number or type an ore name.', none:'Nothing found.',
     res:'Resistance', inst:'Instability', sig:'Signature of 1 rock', dens:'Density, g/cm³', tier:'Rarity', how:'Mined with', sellref:'Where to sell refined', sellraw:'Where to sell raw', sellgem:'Where to sell', where:'Where to find it', yield:'Best refineries', inside:'What is inside', share:'share of deposits', quality:'quality', more:'Show more', best:'Best way to break it', openCalc:'Calculate this rock', volatile:'Volatile ore: it can explode in transit.', old:'old price', days:'days ago', today:'today', cluster:'rocks together',
     system:'System', find:'Place name', orefilter:'Ore', any:'Any', mbase:'mining bases',
-    crack:'Can I break it', worth:'Rock value', refine:'Raw or refined', trip:'Trip and crew', mass:'Mass, kg', vol:'SCU of the rock or cargo', instS:'Instability from scanner', resS:'Resistance, %', shipL:'Ship', heads:'Lasers in use', laser:'Laser', module:'Module', gadget:'Gadget', no:'None',
+    build:'Build', bare:'Laser only', passiveOn:'With passives', allOn:'Actives on', breakP:'Breaking power', extP:'Extraction', heavy:'Heaviest rock, kg', atres:'resistance', costb:'Build cost', cheapest:'cheapest', partprice:'without parts that are not sold', addcmp:'Add to comparison', cmp:'Compare builds', del:'Remove', buildnote:'Bonuses are multiplied, as player calculators do. The heaviest rock is an estimate from the community formula. On the MOLE, power is for all lasers in use together.', effectsL:'Effects', cmphint:'Add two or more builds to compare them side by side.', crack:'Can I break it', worth:'Rock value', refine:'Raw or refined', trip:'Trip and crew', mass:'Mass, kg', vol:'SCU of the rock or cargo', instS:'Instability from scanner', resS:'Resistance, %', shipL:'Ship', heads:'Lasers in use', laser:'Laser', module:'Module', gadget:'Gadget', no:'None',
     yes:'You can break it', edge:'Borderline', nope:'You cannot break it', power:'Your power', need:'Needed', effres:'Resistance with gear', effinst:'Instability with gear', recs:'Best for this rock', apply:'Use this', model:'An estimate from the player community formula. Enter scanner values without your laser’s effect.', enter:'Enter mass, resistance and instability from the scanner.', norec:'No loadout on this ship breaks this rock. Bring a second ship or find a smaller one.',
     ore:'Ore', pct:'Share, %', scuk:'SCU, if known', addore:'Add ore', total:'Total', est:'Enter total SCU and the share of each ore, or the SCU of the ore itself. SCU cannot be worked out reliably from mass in kg.',
     scu:'SCU of raw ore', yieldp:'Base yield, %', station:'Refinery', bonus:'bonus', cost:'Refining cost', rawp:'Sell raw', refp:'After refining', better:'Better', byraw:'sell raw', byref:'refine', gets:'SCU you get', yieldnote:'50% is only a starting number. Enter the yield and cost that the in-game refinery terminal shows.', methods:'Refining methods (3 = highest)', my:'yield', mc:'cost', ms:'speed', rawnone:'nobody buys it raw',
@@ -30,7 +30,7 @@ const TABS = ['rocks','places','calc','gear','live'];
 const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 let lang = store.get('lang', (navigator.language || '').startsWith('en') ? 'en' : 'uk'), db = null, loadErr = false, installEvt = null, installHelp = false, message = '';
-let S = { tab:'rocks', q:'', method:'', ore:null, loc:null, locq:'', sys:'', locore:'', gear:'lasers', ct:'crack', all:{} };
+let S = { tab:'rocks', q:'', method:'', ore:null, loc:null, locq:'', sys:'', locore:'', gear:'lasers', ct:'build', all:{} };
 let C = Object.assign({ mass:'', res:'', inst:'', ship:'Prospector', heads:1, laser:'', mods:['','',''], gad:'', parts:[{k:'',pct:'',scu:''}], vscu:'', rk:'', rscu:'32', ry:'50', rt:'', rcost:'0', income:'', costs:'', hours:'', people:'1' }, store.get('calc', {}));
 let L = { on: store.get('live', false), data: null, wasMining: false, timer: 0 };
 const t = k => T[lang][k] || k, n0 = x => Math.round(x).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US'), n1 = x => Number(x).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US', { maximumFractionDigits: 1 });
@@ -123,14 +123,43 @@ function rig() {
   return { ship, lasers, laser, slots, mods, heads: Math.min(Math.max(1, +C.heads || 1), ship.lasers), gad: db.gear.gadgets.find(g => g.n === C.gad) || null };
 }
 function vCalc() {
-  const body = { crack: cCrack, worth: cWorth, refine: cRefine, trip: cTrip }[S.ct]();
-  return chips([['crack', t('crack')], ['worth', t('worth')], ['refine', t('refine')], ['trip', t('trip')]], S.ct, 'ct') + body;
+  const body = { build: cBuild, crack: cCrack, worth: cWorth, refine: cRefine, trip: cTrip }[S.ct]();
+  return chips([['build', t('build')], ['crack', t('crack')], ['worth', t('worth')], ['refine', t('refine')], ['trip', t('trip')]], S.ct, 'ct') + body;
+}
+const partText = m => [m.power ? `${t('breakP')} ${sign(m.power * 100)}` : '', m.ext ? `${t('extP')} ${sign(m.ext * 100)}` : '', modText(m.mod)].filter(Boolean).join(' · ');
+const sign = x => (x > 0 ? '+' : '') + n1(x) + '%';
+function picker(k, label, list, cur) {
+  const o = m => `<option value="${esc(m.n)}" ${m.n === cur ? 'selected' : ''}>${esc(m.n)}</option>`, act = list.filter(m => m.active), pas = list.filter(m => !m.active), m = list.find(m => m.n === cur);
+  return `<label>${label}<select data-c="${k}"><option value="">${t('no')}</option>${act.length ? `<optgroup label="${t('passive')}">${pas.map(o).join('')}</optgroup><optgroup label="${t('active')}">${act.map(o).join('')}</optgroup>` : pas.map(o).join('')}</select>${m ? `<span class="small">${partText(m)}${m.active ? ` · ${m.sec ?? '?'} ${t('sec')}, ${m.uses ?? '?'} ${t('uses')}` : ''}</span>` : ''}</label>`;
+}
+function rigForm(r) {
+  return `<div class="form rig">${sel('ship', t('shipL'), miners().map(s => [s.name, s.maker + ' ' + s.name]), r.ship.name)}${r.ship.lasers > 1 ? sel('heads', t('heads'), [1, 2, 3].slice(0, r.ship.lasers).map(x => [x, x]), r.heads) : ''}
+  <label>${t('laser')}<select data-c="laser">${r.lasers.map(l => `<option ${r.laser && l.n === r.laser.n ? 'selected' : ''}>${esc(l.n)}</option>`).join('')}</select>${r.laser ? `<span class="small">${modText(r.laser.mod)}</span>` : ''}</label>
+  ${Array.from({ length: r.slots }, (_, i) => picker('mods.' + i, t('module') + ' ' + (i + 1), db.gear.modules, C.mods[i])).join('')}${picker('gad', t('gadget'), db.gear.gadgets, C.gad)}</div>`;
+}
+// +1: more is better, -1: less is better
+const WANT = { resistance: -1, laser_instability: -1, optimal_charge_window_size: 1, optimal_charge_rate: 1, inert_materials: -1, overcharge_rate: -1, shatter_damage: -1, cluster_factor: 1 };
+const label = k => (MODS[k] || [k])[lang === 'en' ? 1 : 0] || (MODS[k] || [k])[0];
+const effCell = (k, v) => `<td class="${Math.abs(v) < .05 ? 'dim' : v * WANT[k] > 0 ? 'good' : 'bad'}">${Math.abs(v) < .05 ? '0' : sign(v)}</td>`;
+function statTable(heads, cols) {
+  const line = (l, f) => `<tr><th scope="row">${l}</th>${cols.map(c => `<td>${f(c)}</td>`).join('')}</tr>`, used = Object.keys(WANT).filter(k => cols.some(c => Math.abs(c.eff[k]) >= .05));
+  return `<div class="scroll"><table class="num"><thead><tr><td></td>${heads.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${line(t('breakP'), c => `<b class="ore">${n0(c.max)}</b>`)}${line(t('extP'), c => n0(c.ext))}
+  ${used.map(k => `<tr><th scope="row">${label(k)}</th>${cols.map(c => effCell(k, c.eff[k])).join('')}</tr>`).join('')}${[0, 25, 50].map((q, i) => line(`${t('heavy')}<br><span class="dim small">${t('atres')} ${q}%</span>`, c => n0(c.mass[i]))).join('')}</tbody></table></div>`;
+}
+const cheap = x => x && x.shops && x.shops[0];
+function costOf(r) { const each = [r.laser, ...r.mods], sum = each.reduce((a, x) => a + (cheap(x) ? cheap(x)[2] : 0), 0) * r.heads + (cheap(r.gad) ? cheap(r.gad)[2] : 0); return { sum, gap: [...each, r.gad].filter(Boolean).some(x => !cheap(x)) }; }
+function cBuild() {
+  const r = rig(), pas = r.mods.filter(m => !m.active), hasAct = pas.length < r.mods.length, c = costOf(r);
+  const cols = [Calc.build(r.laser, [], null, r.heads), Calc.build(r.laser, pas, r.gad, r.heads), ...(hasAct ? [Calc.build(r.laser, r.mods, r.gad, r.heads)] : [])];
+  const list = store.get('builds', []).map(b => { const l = db.gear.lasers.find(x => x.n === b.laser); return l && { b, l, mods: b.mods.map(n => db.gear.modules.find(x => x.n === n)).filter(Boolean), g: db.gear.gadgets.find(x => x.n === b.gad) }; }).filter(Boolean);
+  return `${rigForm(r)}${statTable([t('bare'), t('passiveOn'), ...(hasAct ? [t('allOn')] : [])], cols)}
+  <p>${t('costb')}: <b class="num">${n0(c.sum)} aUEC</b> <span class="dim small">${t('cheapest')}${c.gap ? ', ' + t('partprice') : ''}</span></p><p><button class="btn main" data-act="addbuild">${t('addcmp')}</button></p>
+  <h2>${t('cmp')}</h2>${list.length ? statTable(list.map((x, i) => `${esc(x.b.ship)}${x.b.heads > 1 ? ' ×' + x.b.heads : ''}<br>${esc(x.l.n)}<br><span class="dim small">${esc([...x.mods.map(m => m.n), x.g && x.g.n].filter(Boolean).join(' + ') || t('no'))}</span><br><button class="back" data-act="delbuild" data-v="${i}">${t('del')}</button>`), list.map(x => Calc.build(x.l, x.mods, x.g, x.b.heads))) : `<p class="dim">${t('cmphint')}</p>`}
+  <p class="dim small">${t('buildnote')}</p>`;
 }
 function cCrack() {
-  const r = rig(), opt = a => [['', t('no')], ...a.map(x => [x.n, x.n + (x.active ? ' (' + t('active') + ')' : '')])];
-  return `<div class="form">${inp('mass', t('mass'))}${inp('res', t('resS'))}${inp('inst', t('instS'))}</div><div class="form">${sel('ship', t('shipL'), miners().map(s => [s.name, s.maker + ' ' + s.name]), r.ship.name)}
-  ${r.ship.lasers > 1 ? sel('heads', t('heads'), [1, 2, 3].slice(0, r.ship.lasers).map(x => [x, x]), r.heads) : ''}${sel('laser', t('laser'), r.lasers.map(l => [l.n, l.n]), r.laser && r.laser.n)}
-  ${Array.from({ length: r.slots }, (_, i) => sel('mods.' + i, t('module') + ' ' + (i + 1), opt(db.gear.modules), C.mods[i])).join('')}${sel('gad', t('gadget'), opt(db.gear.gadgets), C.gad)}</div><div id="out">${outCrack()}</div>`;
+  const r = rig();
+  return `<div class="form">${inp('mass', t('mass'))}${inp('res', t('resS'))}${inp('inst', t('instS'))}</div>${rigForm(r)}<div id="out">${outCrack()}</div>`;
 }
 let recs = [];
 function outCrack(verdict = true, advice = true) {
@@ -169,7 +198,7 @@ function vGear() {
   const g = S.gear; let body;
   if (g === 'ships') body = db.ships.map(s => `<div class="box"><h3>${esc(s.maker)} ${esc(s.name)}</h3>${facts([[t('crew'), s.crew], [t('orecap'), s.ore], [t('lasersN'), `${s.lasers} × S${s.size}`]])}${s.swap === false ? `<p class="dim small">${t('fixed')}: ${esc(s.fixed)}</p>` : ''}</div>`).join('');
   else if (g === 'lasers') body = db.gear.lasers.map(l => `<details><summary><b>${esc(l.n)}</b> <span class="dim">S${l.size}</span> <span class="num ore">${n1(l.max)}</span><br><span class="dim small">${modText(l.mod)}</span></summary><div>${facts([[lang === 'uk' ? 'Потужність' : 'Power', `${n1(l.min)}–${n1(l.max)}`], [t('extract'), l.ext && n0(l.ext)], [t('range'), l.opt && `${l.opt}–${l.rng} m`], [t('slots'), l.slots]])}${shop(l.shops)}</div></details>`).join('');
-  else body = db.gear[g].map(m => `<details><summary><b>${esc(m.n)}</b> ${g === 'modules' ? `<span class="dim">${t(m.active ? 'active' : 'passive')}</span>` : ''}<br><span class="dim small">${[m.power ? `${lang === 'uk' ? 'Потужність' : 'Power'} ${m.power > 0 ? '+' : ''}${n1(m.power * 100)}%` : '', modText(m.mod)].filter(Boolean).join(' · ')}</span></summary><div>${m.active ? `<p>${m.uses ?? '?'} ${t('uses')}, ${m.sec ?? '?'} ${t('sec')}</p>` : ''}${shop(m.shops)}</div></details>`).join('');
+  else body = db.gear[g].map(m => `<details><summary><b>${esc(m.n)}</b> ${g === 'modules' ? `<span class="dim">${t(m.active ? 'active' : 'passive')}</span>` : ''}<br><span class="dim small">${partText(m)}</span></summary><div>${m.active ? `<p>${m.uses ?? '?'} ${t('uses')}, ${m.sec ?? '?'} ${t('sec')}</p>` : ''}${shop(m.shops)}</div></details>`).join('');
   return chips(['lasers', 'modules', 'gadgets', 'ships'].map(x => [x, t(x)]), g, 'gear') + body;
 }
 const local = () => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
@@ -242,14 +271,15 @@ async function poll() {
 const ACT = { tab: v => go({ tab: v, ore: null, loc: null }), ore: v => go({ tab: 'rocks', ore: v }), loc: v => go({ tab: 'places', loc: v }), back: () => history.state && history.state.root ? go({ tab: 'rocks', ore: null, loc: null }) : history.back(),
   more: v => { S.all[v] = 1; draw(true); }, method: v => { S.method = v; draw(true); }, sys: v => { S.sys = v; draw(true); }, ct: v => { S.ct = v; draw(true); }, gear: v => { S.gear = v; draw(true); },
   calcore: v => { const o = oreOf(v); C.res = o.res === null ? '' : String(Math.max(0, Math.round(o.res * 100))); C.inst = String(o.inst ?? ''); C.parts = [{ k: v, pct: '', scu: '' }]; C.rk = v; store.set('calc', C); go({ tab: 'calc', ct: 'crack', ore: null }); },
-  apply: v => { const z = recs[v]; C.laser = z.laser.n; C.mods = [0, 1, 2].map(i => z.mods[i] ? z.mods[i].n : ''); C.gad = z.gad ? z.gad.n : ''; store.set('calc', C); draw(true); }, addpart: () => { C.parts.push({ k: '', pct: '', scu: '' }); draw(true); },
+  apply: v => { const z = recs[v]; C.laser = z.laser.n; C.mods = [0, 1, 2].map(i => z.mods[i] ? z.mods[i].n : ''); C.gad = z.gad ? z.gad.n : ''; store.set('calc', C); draw(true); }, addbuild: () => { const r = rig(), b = { ship: r.ship.name, heads: r.heads, laser: r.laser.n, mods: r.mods.map(m => m.n), gad: r.gad ? r.gad.n : '' }, l = store.get('builds', []).filter(x => JSON.stringify(x) !== JSON.stringify(b)); store.set('builds', [...l, b].slice(-4)); draw(true); },
+  delbuild: v => { store.set('builds', store.get('builds', []).filter((_, i) => i !== +v)); draw(true); }, addpart: () => { C.parts.push({ k: '', pct: '', scu: '' }); draw(true); },
   connect: () => { L.on = true; store.set('live', true); draw(); poll(); }, disconnect: () => { L.on = false; L.data = null; store.set('live', false); draw(); },
   share: async () => { const url = (L.data && L.data.site) || location.origin + location.pathname; try { if (navigator.share) await navigator.share({ title: 'Star Miner', url }); else { await navigator.clipboard.writeText(url); message = t('copied'); draw(true); } } catch (e) { if (e.name !== 'AbortError') { message = url; draw(true); } } },
   install: () => { if (installEvt) { installEvt.prompt(); installEvt = null; } else { installHelp = true; draw(true); } } };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](b.dataset.v); });
 document.addEventListener('input', e => {
   const x = e.target; if (x.id === 'q') { S.q = x.value; $('#res').innerHTML = rockResults(); } else if (x.id === 'locq') { S.locq = x.value; $('#res').innerHTML = placeResults(); }
-  else if (x.dataset.c && x.tagName === 'INPUT') { setC(x.dataset.c, x.value); const o = $('#out'); if (o) { clearTimeout(S.deb); S.deb = setTimeout(() => { if ($('#out')) $('#out').innerHTML = { crack: outCrack, worth: outWorth, refine: outRefine, trip: outTrip }[S.ct](); }, 150); } }
+  else if (x.dataset.c && x.tagName === 'INPUT') { setC(x.dataset.c, x.value); const o = $('#out'); if (o) { clearTimeout(S.deb); S.deb = setTimeout(() => { if ($('#out')) $('#out').innerHTML = ({ crack: outCrack, worth: outWorth, refine: outRefine, trip: outTrip }[S.ct] || (() => ''))(); }, 150); } }
 });
 document.addEventListener('change', e => { const x = e.target; if (x.id === 'locore') { S.locore = x.value; draw(true); } else if (x.dataset.c && x.tagName === 'SELECT') { setC(x.dataset.c, x.value); draw(true); } });
 $('#lang').onclick = () => { lang = lang === 'uk' ? 'en' : 'uk'; store.set('lang', lang); draw(true); }; $('#refresh').onclick = load; $('#menu').onclick = () => { message = ''; go({ tab: 'menu' }); };

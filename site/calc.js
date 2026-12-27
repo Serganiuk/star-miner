@@ -16,6 +16,15 @@
     const res = power ? 1 - held / power : base, need = rock.mass * 0.2 / (1 - res);
     return { power, need, ratio: need ? power / need : 0, res: res * 100, inst, win };
   }
+  // what a build gives, without any rock: multipliers against the bare laser stats
+  const KEYS = ['resistance', 'laser_instability', 'optimal_charge_window_size', 'optimal_charge_rate', 'inert_materials', 'overcharge_rate', 'shatter_damage', 'cluster_factor'];
+  function build(laser, mods, gadget, heads = 1) {
+    let p = 1, e = 1; const eff = {};
+    for (const m of mods) { p *= 1 + (m.power || 0); e *= 1 + (m.ext || 0); }
+    for (const k of KEYS) { const x = [laser, ...mods, gadget].filter(Boolean).reduce((a, i) => a * M(i.mod, k), 1); eff[k] = (x - 1) * 100; }
+    const max = laser.max * p * heads, left = r => 1 - Math.min(Math.max(r * (1 + eff.resistance / 100), 0), 0.99);
+    return { min: laser.min * p, max, ext: (laser.ext || 0) * e * heads, eff, mass: [0, 0.25, 0.5].map(r => max * left(r) / 0.2) };
+  }
   function combos(list, n) {
     const out = [[]];
     (function rec(start, cur) {
@@ -64,5 +73,5 @@
     });
     return hits.sort((a, b) => a.off - b.off || a.count - b.count);
   }
-  g.Calc = { breakRock, recommend, trip, refine, bySignature };
+  g.Calc = { build, breakRock, recommend, trip, refine, bySignature };
 })(typeof window === 'undefined' ? module.exports : window);

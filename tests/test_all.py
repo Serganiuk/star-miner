@@ -11,6 +11,7 @@ assert "7" not in d["prices"]["terminals"] and len(d["gear"]["lasers"])==7 and l
 assert len(d["mining"]["locations"])==45 and len(d["mining"]["rocks"])==24
 G={x["n"]:x for k in("lasers","modules","gadgets") for x in d["gear"][k]}
 assert G["Helix I"]["mod"]["resistance"]==-30 and [s[2] for s in G["Helix I"]["shops"]]==[50000,58000] and G["Surge"]["shops"] and G["Sabir"]["shops"]
+assert G["Mod3"]["power"]==0 and G["Mod3"]["ext"]==-.06 and G["Surge"]["power"]==.5 and G["Mod5"]["mod"]["inert_materials"]==-5
 def broken(u):
     if "star-citizen.wiki" in u: raise OSError("down")
     return get(u)

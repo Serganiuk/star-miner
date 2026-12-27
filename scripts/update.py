@@ -168,7 +168,24 @@ def effects(x):
     m = x.get("modifier_map") or x.get("modifiers") or {}
     if isinstance(m, list):
         m = {e["name"]: e.get("value") for e in m}
-    return {k: num(v) for k, v in m.items() if num(v) not in (None, 0)}
+    out = {k: num(v) for k, v in m.items() if num(v) not in (None, 0)}
+    out.pop("all_charge_rates", None)  # only mirrors the inert filter with the opposite sign
+    if "inert_materials" in out:  # every filter removes inert material, whatever sign the source uses
+        out["inert_materials"] = -abs(out["inert_materials"])
+    return out
+
+
+def powers(it, mm):
+    """A module's power bonus goes either to breaking or to extraction; only the item text says which."""
+    p, text = mm.get("power_modifier") or 0, json.dumps([it.get("description_data"), it.get("description")], ensure_ascii=False)
+    if not p:
+        return 0, 0
+    if "Extraction Laser Power" in text:
+        return 0, p
+    if "Mining Laser Power" in text:
+        return p, 0
+    print("unclear power bonus, left out:", it.get("name"), p, file=sys.stderr)
+    return 0, 0
 
 
 def item_name(n):
@@ -213,7 +230,7 @@ def build_gear(get):
             is_gadget = "Gadget" in (it.get("classification") or "") or mm.get("item_type") == "Gadget"
             mods.setdefault(("gadget" if is_gadget else "module", name),
                             {"n": name, "active": mm.get("type") == "Active", "uses": mm.get("charges"), "sec": mm.get("duration"),
-                             "power": mm.get("power_modifier") or 0, "mod": effects(mm), "shops": shops(it)})
+                             "power": powers(it, mm)[0], "ext": powers(it, mm)[1], "mod": effects(mm), "shops": shops(it)})
     if len(lasers) < 6 or len(mods) < 10 or not any(l["mod"].get("resistance") for l in lasers.values()):
         raise RuntimeError("Wiki returned too little equipment")
     return {"lasers": sorted(lasers.values(), key=lambda x: (x["size"] or 0, x["n"])),
