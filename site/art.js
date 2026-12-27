@@ -144,41 +144,80 @@
     bits = bits.filter(b => (b.l -= dt * b.k) > 0); for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= .985; b.vy = b.vy * .985 + (b.dust ? -s * .02 : s * .25) * dt; if (b.dust) { const q = b.r * (2.2 - b.l), h = c.createRadialGradient(x + b.x, y + b.y, 0, x + b.x, y + b.y, q); h.addColorStop(0, `rgba(190,140,100,${.13 * b.l})`); h.addColorStop(1, 'rgba(190,140,100,0)'); c.fillStyle = h; c.fillRect(x + b.x - q, y + b.y - q, q * 2, q * 2); } else { c.strokeStyle = `rgba(255,${120 + 125 * b.l | 0},${40 + 130 * b.l * b.l | 0},${b.l})`; c.lineWidth = 1.1; c.beginPath(); c.moveTo(x + b.x, y + b.y); c.lineTo(x + b.x - b.vx * .022, y + b.y - b.vy * .022); c.stroke(); } }
     c.globalCompositeOperation = 'source-over';
   }
-  // the search screen: a tilted hologram, the rocks of this place float over it and light up as the beam passes
+  // the scanner: a look into the asteroid belt of this place. A wave runs from the ship through the belt and lights up every rock it meets.
   const shots = {}, shot = (k, isGem) => { if (!shots[k]) { shots[k] = new Image(); shots[k].src = thumb(k, isGem); } return shots[k]; };
-  function drawScope(el, t) {
-    const W = el.clientWidth, H = el.clientHeight; if (!W) return; const d = Math.min([2, 1.5, 1, .75][level], devicePixelRatio || 1), pw = Math.round(W * d), ph = Math.round(H * d); if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; }
-    const c = el.getContext('2d'), list = JSON.parse(el.dataset.scope || '[]'), T = 6.2832, X0 = W / 2, Y0 = H * .64, R = Math.min(W * .47, H * .78), F = .4, turn = t * .1, sweep = (t / 4.2 * T) % T;
-    c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
-    const flat = f => { c.save(); c.translate(X0, Y0); c.scale(1, F); f(); c.restore(); }, at = (a, r, h) => [X0 + Math.cos(a) * r * R, Y0 + Math.sin(a) * r * R * F - h * R];
-    flat(() => {
-      let g = c.createRadialGradient(0, 0, 0, 0, 0, R * 1.08); g.addColorStop(0, 'rgba(70,205,255,.34)'); g.addColorStop(.45, 'rgba(70,110,255,.16)'); g.addColorStop(.92, 'rgba(120,80,255,.13)'); g.addColorStop(1, 'rgba(120,80,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 1.08, 0, T); c.fill();
-      if (c.createConicGradient) { g = c.createConicGradient(sweep, 0, 0); g.addColorStop(0, 'rgba(80,230,255,0)'); g.addColorStop(.72, 'rgba(80,200,255,0)'); g.addColorStop(.995, 'rgba(110,235,255,.5)'); g.addColorStop(1, 'rgba(80,230,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * .97, 0, T); c.fill(); }
-      c.fillStyle = 'rgba(150,215,255,.34)'; const n = 9; for (let y = -n; y <= n; y++) for (let x = -n; x <= n; x++) { const u = (x + (y & 1) / 2) / n, v = y * .87 / n, q = Math.hypot(u, v); if (q > .95) continue; const a = Math.cos(turn) * u - Math.sin(turn) * v, b = Math.sin(turn) * u + Math.cos(turn) * v; c.fillRect(a * R - .8, b * R - 1.6, 1.6, 3.2); }
-      c.lineCap = 'butt'; for (const [r, w, al] of [[.32, 1.2, .3], [.64, 1.2, .3], [.97, 2.2, .85]]) { c.strokeStyle = `rgba(110,220,255,${al})`; c.lineWidth = w; c.beginPath(); c.arc(0, 0, R * r, 0, T); c.stroke(); }
-      for (const [r, w, k, spd, col] of [[1.03, 5, 3, .35, '110,225,255'], [.8, 3, 4, -.22, '165,130,255']]) for (let i = 0; i < k; i++) { const a = t * spd + i * T / k; c.strokeStyle = `rgba(${col},.75)`; c.lineWidth = w; c.beginPath(); c.arc(0, 0, R * r, a, a + T / k * .42); c.stroke(); }
-      const wave = (t * .33) % 1; c.strokeStyle = `rgba(130,235,255,${.55 * (1 - wave)})`; c.lineWidth = 3 * (1 - wave) + .6; c.beginPath(); c.arc(0, 0, R * .97 * wave, 0, T); c.stroke();
-    });
-    // the beam: a curtain of light standing on the disc
-    const [bx, by] = at(sweep, .97, 0), up = .34 * R, cur = c.createLinearGradient(0, -up, 0, 0); cur.addColorStop(0, 'rgba(120,235,255,0)'); cur.addColorStop(1, 'rgba(120,235,255,.42)');
-    c.save(); c.transform(1, (by - Y0) / ((bx - X0) || .01), 0, 1, X0, Y0); c.fillStyle = cur; if (Math.abs(bx - X0) > 2) c.fillRect(Math.min(0, bx - X0), -up, Math.abs(bx - X0), up); c.restore();
-    c.strokeStyle = 'rgba(215,250,255,.95)'; c.lineWidth = 2; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(bx, by); c.stroke();
-    const core = c.createLinearGradient(0, Y0 - R * .5, 0, Y0); core.addColorStop(0, 'rgba(130,230,255,0)'); core.addColorStop(1, 'rgba(190,245,255,.55)'); c.fillStyle = core; c.fillRect(X0 - 1.5, Y0 - R * .5, 3, R * .5); const cg = c.createRadialGradient(X0, Y0, 0, X0, Y0, R * .13); cg.addColorStop(0, 'rgba(225,252,255,.95)'); cg.addColorStop(.25, 'rgba(90,215,255,.5)'); cg.addColorStop(1, 'rgba(90,215,255,0)'); c.fillStyle = cg; c.fillRect(X0 - R * .13, Y0 - R * .13, R * .26, R * .26);
-    for (let i = 0; i < 26; i++) { const a = i * 2.39 + t * .05, q = (t * .07 + i * .137) % 1, [x, y] = at(a, .15 + (i * 53 % 80) / 100, q * .62); c.fillStyle = `rgba(165,225,255,${.75 * Math.sin(q * 3.14)})`; c.beginPath(); c.arc(x, y, 1.1, 0, T); c.fill(); }
-    const names = []; list.map(([k, isGem, name], i) => { const a = ((i * T / list.length + .5 + turn) % T + T) % T, r = i % 2 ? .56 : .84; return { k, isGem, name, a, r, z: Math.sin(a) * r, h: .26 + .05 * Math.sin(t * .9 + i * 1.7), i }; }).sort((p, q) => p.z - q.z).forEach(o => {
-      const since = ((sweep - o.a + T) % T) / T, q = Math.exp(-since * 3.2), near = 1 + o.z * .32, [gx, gy] = at(o.a, o.r, 0), [x, y] = at(o.a, o.r, o.h), v = rgb(color(o.k)).map(z => Math.min(255, z + 50)), im = shot(o.k, o.isGem), z = R * .27 * near;
-      c.globalCompositeOperation = 'lighter'; const st = c.createLinearGradient(0, y, 0, gy); st.addColorStop(0, `rgba(${v},0)`); st.addColorStop(1, `rgba(${v},${.35 + .6 * q})`); c.strokeStyle = st; c.lineWidth = 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(gx, gy); c.stroke();
-      for (const e of [.055, .055 + (1 - q) * .16]) { c.strokeStyle = `rgba(${v},${e > .056 ? q * .9 : .8})`; c.lineWidth = 1.6; c.beginPath(); c.ellipse(gx, gy, R * e * near, R * e * near * F, 0, 0, T); c.stroke(); }
-      const hl = c.createRadialGradient(x, y, 0, x, y, z * .75); hl.addColorStop(0, `rgba(${v},${.16 + .5 * q})`); hl.addColorStop(1, `rgba(${v},0)`); c.fillStyle = hl; c.fillRect(x - z, y - z, z * 2, z * 2);
-      c.globalCompositeOperation = 'source-over'; if (im.complete && im.naturalWidth) { c.globalAlpha = .72 + .28 * q; c.drawImage(im, x - z / 2, y - z / 2, z, z); c.globalAlpha = 1; }
-names.push([Math.min(1, q * 1.7), o.name, x, y - z * .46]);
-    });
-    c.globalCompositeOperation = 'source-over'; c.font = `650 ${Math.max(12, W * .027)}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-    for (const [al, name, x, y] of names) if (al > .08) { c.fillStyle = `rgba(6,10,34,${al * .7})`; const w = c.measureText(name).width; c.beginPath(); if (c.roundRect) c.roundRect(x - w / 2 - 8, Math.max(2, y - 16), w + 16, 22, 11); c.fill(); c.fillStyle = `rgba(245,250,255,${al})`; c.fillText(name, x, Math.max(18, y)); }
+  const views = new WeakMap(), far = [], sheet = (w, h) => { const x = document.createElement('canvas'); x.width = Math.max(1, Math.round(w)); x.height = Math.max(1, Math.round(h)); return x; };
+  let deep = null;
+  function space() { // gas, stars and the glow of the sun, painted once
+    if (deep) return deep; const w = 220, h = 124, a = sheet(w, h), c = a.getContext('2d'), im = c.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = x / w * 3.1, v = y / h * 1.75, q = fbm([u, v, .3], 1.1, 4, 7), g1 = Math.max(0, .5 + fbm([u + q * 1.6, v + q, 1.2], 1.5, 5, 3)), g2 = Math.max(0, .42 + fbm([u - q, v + q * 1.9, 4.1], 2.3, 5, 21)), sun = Math.exp(-(((x / w - .1) * 1.9) ** 2 + ((y / h - .02) * 1.5) ** 2) * 2.4), veil = Math.max(0, fbm([u * .8, v * 1.6, 9], 2.7, 5, 33));
+      const i = (y * w + x) * 4; im.data[i] = 5 + 16 * g1 * g1 + 46 * g2 ** 3 + 74 * sun * (.6 + g1 * .6) - 20 * veil; im.data[i + 1] = 13 + 58 * g1 * g1 + 14 * g2 ** 2 + 104 * sun * (.6 + g1 * .5) - 30 * veil; im.data[i + 2] = 30 + 84 * g1 * g1 + 56 * g2 ** 2 + 118 * sun * (.7 + g1 * .4) - 30 * veil; im.data[i + 3] = 255;
+    }
+    c.putImageData(im, 0, 0); deep = sheet(1400, 790); const d = deep.getContext('2d'), r = rng(77); d.imageSmoothingQuality = 'high'; d.drawImage(a, 0, 0, 1400, 790);
+    for (let i = 0; i < 1100; i++) { const b = r() ** 5, z = .4 + b * 1.5, x = r() * 1400, y = r() * 790; d.fillStyle = `rgba(${205 + r() * 50 | 0},${215 + r() * 35 | 0},255,${.18 + b * .8})`; d.beginPath(); d.arc(x, y, z, 0, 6.2832); d.fill(); if (b > .72) { const g = d.createRadialGradient(x, y, 0, x, y, z * 7); g.addColorStop(0, 'rgba(170,210,255,.35)'); g.addColorStop(1, 'rgba(170,210,255,0)'); d.fillStyle = g; d.fillRect(x - z * 7, y - z * 7, z * 14, z * 14); } }
+    return deep;
   }
+  function stones() { // bare rocks of the belt, some turns of each, one per picture until all are there
+    const n = far.length; if (n >= 20 || !start()) return; const a = sheet(150, 150), c = a.getContext('2d'); c.drawImage(ore0(150, 'belt' + n * 7, .62, 0, 0, n * 1.31, false), 0, 0); far.push(a);
+  }
+  function drawScope(el, t, still) {
+    const W = el.clientWidth, H = el.clientHeight; if (!W) return; const d = Math.min([2, 1.5, 1.1, .8][level], devicePixelRatio || 1), pw = Math.round(W * d), ph = Math.round(H * d); if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; }
+    const c = el.getContext('2d'), T = 6.2832, key = el.dataset.scope + W + 'x' + H; let v = views.get(el);
+    if (!v || v.key !== key) {
+      const r = rng(hash(el.dataset.scope || '')), list = JSON.parse(el.dataset.scope || '[]'), n = list.length || 1, two = W < 620 && n > 3, cols = two ? Math.ceil(n / 2) : n, rows = two ? 2 : 1, cw = W / cols, ch = H / rows;
+      const rocks = list.map(([k, isGem, name, note], i) => { const col = i % cols, row = i / cols | 0, inRow = row < rows - 1 || n % cols === 0 ? cols : n % cols, z = .8 + r() * .36, S = Math.min(cw * 1.12, ch * (rows > 1 ? .74 : .72)) * z; return { k, isGem, name, note, i, z, S, x: W / 2 + (col - (inRow - 1) / 2) * cw + (r() - .5) * cw * .1, y: ch * (row + .43) + (rows > 1 ? 0 : (i % 2 ? .055 : -.05) * H) + (r() - .5) * ch * .04, a: r() * 6, w: (.09 + r() * .07) * (r() < .5 ? -1 : 1), p: r() * 6 }; }).sort((a, b) => a.z - b.z);
+      const belt = Array.from({ length: Math.round(Math.min(260, W / 4)) }, () => { const z = r() ** 2.6; return { x: r(), y: .5 + (r() + r() + r() - 1.5) * (.34 + .3 * z), z, s: (5 + 52 * z * z) * (H / 300), n: r() * 20 | 0, a: r() * 6, w: (r() - .5) * .22 }; }).sort((a, b) => a.z - b.z);
+      const dust = Array.from({ length: 46 }, () => ({ x: r(), y: r(), z: .3 + r(), s: .5 + r() * 1.5 }));
+      views.set(el, v = { key, rocks, belt, dust, turn: 0, t0: still ? t - 60 : t });
+    }
+    const reach = Math.hypot(W * .62, H * 1.1), CYCLE = 6.2, age = (t - v.t0 + .4) % CYCLE, front = age / 2.5 * reach, ox = W / 2, oy = H * 1.1, first = t - v.t0 + .4 < CYCLE, pick = el.dataset.pick || '';
+    c.setTransform(d, 0, 0, d, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'medium';
+    const bg = space(), k0 = Math.max(W / 1400, H / 790) * 1.1, mx = W - 1400 * k0, my = H - 790 * k0; c.drawImage(bg, mx * (.5 + .5 * Math.sin(t * .021)), my * (.5 + .4 * Math.sin(t * .017 + 1)), 1400 * k0, 790 * k0);
+    stones();
+    const wave = (x, y) => front - Math.hypot(x - ox, y - oy), glow = q => q < 0 ? Math.exp(q / 7) : Math.exp(-q / (reach * .06));
+    // the belt behind: the farther, the more it sinks into the blue of the distance
+    const back0 = v.belt.filter(b => b.z < .72), near = v.belt.filter(b => b.z >= .72);
+    const stone = b => {
+      const im = far[b.n % (far.length || 1)]; if (!im) return; const x = ((b.x + t * (.0016 + .0085 * b.z)) % 1.16 - .08) * W, y = b.y * H + Math.sin(t * .2 + b.a) * 2 * b.z, s = b.s, q = Math.min(1, glow(wave(x, y))) * (age < 2.9 ? 1 : 0);
+      c.save(); c.translate(x, y); c.rotate(b.a + t * b.w); c.globalAlpha = .5 + .5 * Math.min(1, b.z * 1.25); c.drawImage(im, -s / 2, -s / 2, s, s); if (q > .05) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = q * .85; c.drawImage(im, -s / 2, -s / 2, s, s); c.drawImage(im, -s / 2, -s / 2, s, s); } c.restore();
+      if (q > .25) { c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(x, y, 0, x, y, s * .8); g.addColorStop(0, `rgba(80,220,255,${q * .3})`); g.addColorStop(1, 'rgba(80,220,255,0)'); c.fillStyle = g; c.fillRect(x - s, y - s, s * 2, s * 2); c.globalCompositeOperation = 'source-over'; }
+    };
+    back0.forEach(stone); c.globalAlpha = 1;
+    // light through the dust, coming from the sun
+    c.globalCompositeOperation = 'lighter'; for (const [a, w, al] of [[.42, .1, .05], [.62, .17, .045], [.86, .08, .05]]) { const sw = a + Math.sin(t * .06 + a * 9) * .012, L = W * 1.25, g = c.createLinearGradient(0, 0, Math.cos(sw) * L, Math.sin(sw) * L); g.addColorStop(0, `rgba(190,235,255,${al * 1.5})`); g.addColorStop(1, 'rgba(120,190,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(-W * .02, -H * .1); c.lineTo(Math.cos(sw - w / 2) * L, Math.sin(sw - w / 2) * L); c.lineTo(Math.cos(sw + w / 2) * L, Math.sin(sw + w / 2) * L); c.closePath(); c.fill(); }
+    // the wave itself: a thin bright shell with a fading trail
+    if (front < reach * 1.18) { const al = Math.max(0, 1 - front / (reach * 1.18)) ** .7; const g = c.createRadialGradient(ox, oy, Math.max(0, front - reach * .2), ox, oy, front + 2); g.addColorStop(0, 'rgba(60,190,255,0)'); g.addColorStop(.86, `rgba(70,205,255,${.1 * al})`); g.addColorStop(.985, `rgba(150,240,255,${.42 * al})`); g.addColorStop(1, 'rgba(150,240,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(ox, oy, front + 2, 0, T); c.fill(); c.strokeStyle = `rgba(215,250,255,${.8 * al})`; c.lineWidth = 1.3; c.beginPath(); c.arc(ox, oy, front, 0, T); c.stroke(); }
+    c.globalCompositeOperation = 'source-over';
+    near.forEach(stone); c.globalAlpha = 1;
+    const vg = c.createRadialGradient(W / 2, H * .48, Math.min(W, H) * .45, W / 2, H * .5, Math.hypot(W, H) * .56); vg.addColorStop(0, 'rgba(2,5,18,0)'); vg.addColorStop(1, 'rgba(2,5,18,.6)'); c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    // the rocks of this place turn in front; two of them are drawn anew in each picture
+    const n = v.rocks.length; for (let q = 0; q < 2 && n; q++) { const o = v.rocks[(v.turn + q) % n]; o.due = true; } v.turn = (v.turn + 2) % (n || 1); const gpu = start();
+    let fresh = 0; const tags = [];
+    for (const o of v.rocks) {
+      const y = o.y + Math.sin(t * .5 + o.p) * H * .008, x = o.x + Math.cos(t * .31 + o.p) * W * .003, q = wave(x, y) / reach * 2.5, on = q > 0 && q < 1.15, picked = pick === o.k;
+      if (gpu && (o.due || on || !o.cv) && (o.cv || !fresh)) { if (!o.cv) { o.cv = sheet(1, 1); fresh = 1; } o.due = false; const px = Math.min(420, Math.max(40, Math.round(o.S * d / 8) * 8)); if (o.cv.width !== px) o.cv.width = o.cv.height = px; const u = o.cv.getContext('2d'); u.clearRect(0, 0, px, px); u.drawImage(ore(px, o.k, o.isGem, o.isGem ? null : [{ k: o.k, pct: 40 }], o.a + t * o.w, 5, { u: [0, on ? 1 : 0, 1.25 - q * 2.3, 0], zoom: .98 }), 0, 0); }
+      const im = o.cv && o.cv.width > 1 ? o.cv : shot(o.k, o.isGem); if (im instanceof HTMLImageElement && !(im.complete && im.naturalWidth)) continue;
+      const seen = first ? Math.max(0, Math.min(1, (q - .45) * 2.4)) : 1, hot = q > .2 && q < 4 ? Math.exp(-(q - .2) * .9) : 0, s = o.S * (1 + .02 * hot);
+      if (hot > .04 || picked) { c.globalCompositeOperation = 'lighter'; const col = rgb(color(o.k)).map(z => Math.min(255, z + 40)), g = c.createRadialGradient(x, y, s * .16, x, y, s * .72), al = Math.max(hot * .42, picked ? .34 : 0); g.addColorStop(0, `rgba(${col},${al})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - s, y - s, s * 2, s * 2); c.globalCompositeOperation = 'source-over'; }
+      c.drawImage(im, x - s / 2, y - s / 2, s, s); o.hx = x; o.hy = y; if (seen > 0) tags.push([o, x, y, s, seen, Math.max(hot, picked ? 1 : 0)]);
+    }
+    // corners around what was found, and its name
+    const f = Math.max(12.5, Math.min(17, W * .017)); c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const [o, x, y, s, seen, hot] of tags) {
+      const b = s * (.44 + .1 * (1 - seen)), e = s * .1, al = seen * (.34 + .6 * hot); c.strokeStyle = `rgba(150,238,255,${al})`; c.lineWidth = 1.6; c.lineCap = 'round'; c.beginPath(); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(x + p * b, y + q * (b - e)); c.lineTo(x + p * b, y + q * b); c.lineTo(x + p * (b - e), y + q * b); } c.stroke();
+      const ty = Math.min(H - f * 1.4, y + b + f * 1.15), name = o.name, note = o.note || ''; c.font = `700 ${f}px system-ui,sans-serif`; const w1 = c.measureText(name).width; c.font = `650 ${f * .88}px system-ui,sans-serif`; const w2 = note ? c.measureText(note).width + 8 : 0, w = w1 + w2 + 20;
+      c.globalAlpha = seen; c.fillStyle = `rgba(5,14,34,${.62 + .1 * hot})`; c.beginPath(); if (c.roundRect) c.roundRect(x - w / 2, ty - f * .92, w, f * 1.84, f * .92); else c.rect(x - w / 2, ty - f * .92, w, f * 1.84); c.fill(); if (hot > .5) { c.strokeStyle = `rgba(120,232,255,${hot * .8})`; c.lineWidth = 1.2; c.stroke(); }
+      c.textAlign = 'left'; c.font = `700 ${f}px system-ui,sans-serif`; c.fillStyle = '#f2fbff'; c.fillText(name, x - w / 2 + 10, ty + .5); if (note) { c.font = `650 ${f * .88}px system-ui,sans-serif`; c.fillStyle = '#6fe3ff'; c.fillText(note, x - w / 2 + 18 + w1, ty + .5); } c.globalAlpha = 1;
+    }
+    for (const p of v.dust) { const x = ((p.x + t * .012 * p.z) % 1.04 - .02) * W, y = ((p.y + Math.sin(t * .1 + p.x * 9) * .012)) * H, q = Math.min(1, glow(wave(x, y))) * (age < 2.9 ? 1 : 0); c.fillStyle = `rgba(200,235,255,${.16 * p.z + .7 * q})`; c.beginPath(); c.arc(x, y, p.s * (1 + q), 0, T); c.fill(); }
+    return !gpu || (far.length >= 20 && v.rocks.every(o => o.cv && o.cv.width > 1));
+  }
+  // which rock of the scanner lies under the finger
+  function rockAt(el, x, y) { const v = views.get(el), r = el.getBoundingClientRect(); let best = null, m = 1; for (const o of (v && v.rocks) || []) { const q = Math.hypot(x - r.left - (o.hx ?? o.x), (y - r.top - (o.hy ?? o.y)) * .85) / (o.S * .62); if (q < m) { m = q; best = o.k; } } return best; }
   function frame(now) {
     requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const gap = now - last; if (gap < (level > 1 ? 30 : PACE)) return; last = now; const dt = Math.min(.08, gap / 1000); let n = 0;
-    for (const el of document.querySelectorAll('canvas[data-rock],canvas[data-scope]')) { if (calm.matches && el.dataset.done) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; el.dataset.done = 1; n++; el.dataset.rock ? drawRock(el, now / 1000, dt) : drawScope(el, now / 1000); }
+    for (const el of document.querySelectorAll('canvas[data-rock],canvas[data-scope]')) { if (calm.matches && el.dataset.done) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; n++; if (el.dataset.rock) { el.dataset.done = 1; drawRock(el, now / 1000, dt); } else if (drawScope(el, now / 1000, calm.matches)) el.dataset.done = 1; }
     // a slow device gets a smaller picture until it moves evenly
     if (n && gap < 400) { avg += (gap - avg) * .06; if (++since > 45) { if (avg > (level > 1 ? 30 : PACE) + 14 && level < 3) { level++; since = 0; avg = PACE; } } }
   }
@@ -187,5 +226,5 @@ names.push([Math.min(1, q * 1.7), o.name, x, y - z * .46]);
     const p = Math.max(0, Math.min(1, part)), P = (a, r) => `${(60 + Math.cos(a) * r).toFixed(1)} ${(58 + Math.sin(a) * r).toFixed(1)}`, A = i => 2.53 + i / 20 * 4.36; let ticks = ''; for (let i = 0; i <= 20; i++) ticks += `<path class="tick ${i % 5 ? '' : 'big'}" d="M${P(A(i), 39)}L${P(A(i), i % 5 ? 36 : 32)}"/>`;
     return `<div class="gauge"><svg viewBox="0 0 120 96" aria-hidden="true"><circle cx="60" cy="58" r="56" class="dial"/><path d="M19 86.7A50 50 0 1 1 101 86.7" pathLength="100" class="g0"/><path d="M19 86.7A50 50 0 1 1 101 86.7" pathLength="100" class="g1" style="stroke:var(--${tone});--to:${100 - p * 100}"/>${ticks}</svg><b class="num">${text}</b><span>${label}</span></div>`;
   }
-  g.Art = { color, thumb, place, gauge, slug, placeId, drawOre, drawPlace, start };
+  g.Art = { color, thumb, place, gauge, slug, placeId, drawOre, drawPlace, start, rockAt };
 })(window);
