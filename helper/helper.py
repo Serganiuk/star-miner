@@ -22,7 +22,7 @@ OPTIONS = (
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 live = {"helper": 1, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
-        "signal": None, "rock": None, "loadout": None, "eyes": "starting",
+        "signal": None, "rock": None, "loadout": None, "fits": {}, "eyes": "starting",
         "show": {k: True for k in KEYS}, "lang": None}
 
 
@@ -123,7 +123,17 @@ def save(cfg):
         json.dump(cfg, f)
 
 
+def remember(cfg, fit):
+    """Keeps the mining gear of each ship, so it is known before the next scan and after a restart."""
+    ship = live["vehicle"]
+    if ship:
+        live["fits"] = {**live["fits"], ship: {**live["fits"].get(ship, {}), **fit}}
+        cfg["fits"] = live["fits"]
+        save(cfg)
+
+
 class Web(BaseHTTPRequestHandler):
+
     site_url, cache, key, seen = "", (0, b""), "", 0
 
     def log_message(self, *a):
@@ -324,12 +334,13 @@ def main():
     saved = cfg.get("show") if isinstance(cfg.get("show"), dict) else {}
     live["show"] = {k: bool(saved.get(k, True)) for k in KEYS}
     live["lang"] = cfg.get("lang") if cfg.get("lang") in ("uk", "en") else None
+    live["fits"] = cfg.get("fits") if isinstance(cfg.get("fits"), dict) else {}
     save(cfg)
     Web.key = cfg["key"]
     with open(os.path.join(HERE, "site_url.txt"), encoding="utf-8") as f:
         Web.site_url = live["site"] = f.read().strip()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Web)
-    for target, args in ((telemetry, (cfg,)), (eyes.watch, (live, lambda: json.loads(Web.database()))), (srv.serve_forever, ())):
+    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ())):
         threading.Thread(target=target, args=args, daemon=True).start()
     window(cfg, f"http://{lan_ip()}:{PORT}/?k={cfg['key']}")
 

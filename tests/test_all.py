@@ -72,6 +72,12 @@ except Stop: pass
 print({k:L.get(k) for k in("signal","rock","eyes")})
 assert L["signal"]["sig"]==11655 and {"k":"agricium","count":3} in L["signal"]["ores"]
 k=L["rock"];assert (k["mass"],k["res"],k["inst"],k["scu"])==(9120,42,350.25,24.5) and k["parts"]==[{"k":"agricium","pct":38.2},{"k":"aluminum","pct":5.1}],k
+# mining mode: small laser and module names in a corner of a 1440p screen, read by themselves and remembered
+hud=shot([(1900,1180,"HELIX I",18),(1900,1215,"FOCUS III",18),(1900,1250,"SURGE",18),(200,300,"SPEED 210",20)],(2560,1440))
+kept=[];M={"mining":True,"location":[]};it=iter([hud,hud,hud])
+try: eyes.watch(M,lambda:db,grab,ocr,remember=kept.append)
+except Stop: pass
+assert kept==[{"src":"screen","mods":["Focus III","Surge"],"laser":"Helix I"}],(kept,M)
 W=lambda *a:[(t,x,y,len(t)*12,20) for x,y,t in a]
 assert eyes.read_panel(W((0,0,"MASS"),(200,0,"9,120"),(0,40,"RESISTANCE"),(200,40,"0%"),(0,80,"INSTABILITY"),(200,80,"0.00")),{}) is None  # scan still running
 assert eyes.read_panel(W((0,0,"MASS"),(0,40,"RESISTANCE"),(200,40,"30%")),{}) is None  # unsure: say nothing
@@ -100,6 +106,9 @@ if not ip.startswith("127."):
     assert req(ip,"/live",{"Cookie":"star_miner=secret"})[0]==200 and b"k=secret" in req(ip,"/manifest.webmanifest",{"Cookie":"star_miner=secret"})[2]
     print("iPad link OK",)
 assert req("127.0.0.1","/../telemetry.binpb")[0]==404
+helper.CFG=t+"/fit.json";c={};helper.live["vehicle"]="MISC Prospector"
+helper.remember(c,{"laser":"Helix I","mods":["Surge"]});helper.remember(c,{"mods":["Focus III"]})
+assert json.load(open(helper.CFG))["fits"]=={"MISC Prospector":{"laser":"Helix I","mods":["Focus III"]}}
 print("web OK")
 
 from unittest.mock import MagicMock

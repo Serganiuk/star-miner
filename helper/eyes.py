@@ -108,7 +108,8 @@ def read_signature(words, sigs):
 
 def read_loadout(words, gear):
     """Laser and module names written on the mining screen. gear: {'lasers': [...], 'modules': [...]}"""
-    norm = lambda s: re.sub(r"[^a-z0-9 ]", " ", s.lower()).split()
+    # I, l, 1 and | look the same in the game's lettering, so they count as one letter
+    norm = lambda s: re.sub(r"[^a-z0-9 ]", " ", re.sub(r"[l1|]", "i", s.lower())).split()
     toks = [norm(" ".join(w[0] for w in row)) for row in rows(words)]
     names = sorted(((k, n, norm(n)) for k in ("lasers", "modules") for n in gear.get(k) or []), key=lambda x: -len("".join(x[2])))
     out = {"lasers": [], "modules": []}
@@ -167,6 +168,15 @@ def crop_words(ocr, img, box, scale):
     return [(t, x / scale + box[0], y / scale + box[1], w / scale, h / scale) for t, x, y, w, h in ocr(part)]
 
 
+def small_print(img, ocr):
+    """The laser and module names are small: read the screen in enlarged, overlapping pieces."""
+    W, H, out = *img.size, []
+    for x in (0, .45):
+        for y in (0, .45):
+            out.append(crop_words(ocr, img, (int(W * x), int(H * y), int(W * (x + .55)), int(H * (y + .55))), 2))
+    return out
+
+
 def look(img, ocr, names, sigs, seen=None):
     W, H = img.size
     words = crop_words(ocr, img, (0, 0, W, H), 1.5)
@@ -214,12 +224,13 @@ def game_picture():
     return ImageGrab.grab(bbox=(p.x, p.y, p.x + r.right, p.y + r.bottom), all_screens=True)
 
 
-def watch(live, get_db, grab=None, ocr=None, once=False):
+def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: None):
     if grab is None:
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
     sig, rock, fit, db, db_at = Steady(), Steady(), Steady(), {}, 0
+    deep = 0
     while True:
         try:
             if not (live.get("show") or {}).get("eyes", True):
@@ -241,9 +252,25 @@ def watch(live, get_db, grab=None, ocr=None, once=False):
                 r, s = look(img, ocr, names, sigs, seen)
                 if live.get("mining") or r:  # these names only mean something on the mining screen
                     gear = {k: [x["n"] for x in (db.get("gear") or {}).get(k) or []] for k in ("lasers", "modules")}
-                    new = fit.put(read_loadout(seen, gear))
-                    if new:
-                        live["loadout"] = {**new, "at": int(time.time())}
+                    got = read_loadout(seen, gear)
+                    if time.time() >= deep:  # every 5 seconds, at once when mining mode starts
+                        deep = time.time() + 5
+                        tries = [x for x in [got, *(read_loadout(w, gear) for w in small_print(img, ocr))] if x]
+                        got = max(tries, key=lambda x: (len(x["modules"]), len(x["lasers"])), default=None)
+                        if got:
+                            deep = min(deep, time.time() + (0 if got != fit.last else 5))
+                    if got and (fit.last is None or len(got["modules"]) >= len(fit.last["modules"]) or got == fit.last):
+                        new = fit.put(got)
+                        if new:
+                            live["loadout"] = {**new, "at": int(time.time())}
+                            keep = {"src": "screen"}
+                            if new["modules"]:
+                                keep["mods"] = new["modules"]
+                            if len(new["lasers"]) == 1:
+                                keep["laser"] = new["lasers"][0]
+                            remember(keep)
+                else:
+                    fit, deep = Steady(), 0
                 live["eyes"] = "ok"
                 new = rock.put(r)
                 if new:
