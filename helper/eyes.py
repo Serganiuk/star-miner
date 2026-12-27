@@ -54,6 +54,31 @@ def own_panels(words):
     return [w for i, w in enumerate(words) if i not in drop]
 
 
+def read_cargo(words, ores):
+    """The CARGO list: {'total': 25.54, 'ores': {key: SCU}}, or None unless the lines add up to the total in the heading."""
+    head = next((w for w in words if like(w[0], "cargo", .8)), None)
+    if not head:
+        return None
+    x, y, h = head[1], head[2], head[4]
+    near = [w for w in words if -5 * h < w[1] - x < 26 * h and -.8 * h < w[2] - y < 30 * h]
+    total, lines, ore = None, 0, {}
+    names = {k: re.sub(r"[^a-z]", "", v.lower()) for k, v in ores.items()}
+    for row in rows(near):
+        nums = [n for n in (number(p) for w in row for p in re.split(r"/", w[0]) if p) if n is not None]
+        if any(w is head for w in row):
+            total = nums[0] if nums else None
+            continue
+        if not nums or not any(re.search(r"(?i)[s5][c(]u$", w[0]) for w in row) or total is None:
+            continue
+        lines += nums[0]
+        r, k = max(((difflib.SequenceMatcher(None, re.sub(r"[^a-z]", "", re.sub(r"(?i)[(\[{]?(ore|raw)[)\]}\W]*$", "", w[0]).lower()), n).ratio(), k) for w in row if len(w[0]) >= 3 for k, n in names.items()), default=(0, None))
+        if r >= .8:
+            ore[k] = round(ore.get(k, 0) + nums[0], 2)
+    if total is None or not 0 <= total < 5000 or abs(lines - total) > max(.1, total * .02):
+        return None
+    return {"total": total, "ores": ore}
+
+
 def label_boxes(words):
     return [w for w in words if any(like(w[0], v) for v in LABELS.values())]
 
@@ -370,11 +395,12 @@ def save_check(img, ocr, live, folder=None):
         f.write("\n".join(text))
 
 
-def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: None):
+def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: None, mined=lambda cargo: None, clock=lambda texts: None):
     if grab is None:
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
+    hold = Steady()
     rock, fit, db, db_at = Steady(), Steady(), {}, 0
     deep = front = turn = 0
     labels, marks = Tally(span=20), Tally(span=12)
@@ -410,7 +436,11 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                     got = read_loadout(seen, gear)
                     if time.time() >= deep:  # every 5 seconds, at once when mining mode starts
                         deep = time.time() + 5
-                        tries = [x for x in [got, *(read_loadout(w, gear) for w in small_print(img, ocr))] if x]
+                        small = small_print(img, ocr)
+                        full = hold.put(next((c for c in (read_cargo(w, names) for w in [*small, seen]) if c), None))
+                        if full:
+                            mined(full)
+                        tries = [x for x in [got, *(read_loadout(w, gear) for w in small)] if x]
                         slots = {x["n"]: x.get("slots") or 0 for x in (db.get("gear") or {}).get("lasers") or []}
                         most = max((slots.get(l, 0) for x in tries for l in x["lasers"]), default=0) or 3  # more modules than the laser holds: misread
                         got = max([x for x in tries if len(x["modules"]) <= most], key=lambda x: (len(x["modules"]), len(x["lasers"])), default=None)
@@ -445,6 +475,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                             found[k] = m
                     for k, m in found.items():
                         labels.add(k, m, now)
+                clock([w[0] for w in seen])
                 live["read"] = {"n": len(seen), "some": [w[0][:18] for w in reversed(seen) if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4][:10], "size": f"{img.size[0]}x{img.size[1]}"}
                 live["contacts"] = [{"k": k, "m": m} for k, m, _ in sorted(labels.now(now), key=lambda x: (x[1] is None, x[1] or 0))][:6]
                 for _, v, last in marks.now(now):

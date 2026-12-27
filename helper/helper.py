@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
-import eyes, updater
+import eyes, ledger, updater
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME = 1  # raise when the program needs other libraries than the ones in the python folder
@@ -24,11 +24,11 @@ OPTIONS = (
                           ("auto", "Самому відкривати камінь, коли його знайдено"))),
     ("Екран гри", (("where", "Де я і мій корабель"), ("signal", "Руда за сигнатурою"), ("near", "Камені цієї локації"), ("numbers", "Маса, resistance, instability, SCU"),
                     ("inside", "Склад каменю"), ("price", "Ціни та вартість каменю"), ("sell", "Де продати"), ("crack", "Чи зламаю камінь"), ("advice", "Найкращий лазер і модулі"), ("fx", "Картинки й анімація"))),
-    ("Розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"))),
+    ("Розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"), ("refinery", "Refinery: де переробити"), ("history", "Історія: скільки намайнив"))),
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 live = {"helper": 1, "build": BUILD, "check": None, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
-        "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "fits": {}, "eyes": "starting",
+        "signal": None, "rock": None, "loadout": None, "contacts": [], "read": None, "mined": 0, "volatile": None, "fits": {}, "eyes": "starting",
         "show": {k: True for k in KEYS}, "lang": None}
 
 
@@ -123,6 +123,35 @@ def telemetry(cfg):
                 continue
         except Exception as e:
             live.update(connected=False, mining=False, note=type(e).__name__)
+        time.sleep(5)
+
+
+book = ledger.Ledger(os.path.join(os.path.dirname(CFG), "StarMinerHistory.json"))
+
+
+fuse = ledger.Fuse()
+
+
+def count_mined(cargo):
+    live["volatile"] = fuse.hold(cargo["ores"])
+    if live["show"]["history"]:
+        book.put(live.get("vehicle"), cargo)
+        live["mined"] = book.rev
+
+
+def see_clock(texts):
+    fuse.clock(texts)
+    live["volatile"] = fuse.state
+
+
+def keep_time():
+    while True:
+        if live["connected"] or live["eyes"] == "ok":
+            try:
+                book.playing()
+                live["mined"] = book.rev
+            except OSError:
+                pass
         time.sleep(5)
 
 
@@ -241,6 +270,10 @@ class Web(BaseHTTPRequestHandler):
             return self.reply(200, json.dumps({**live, "now": time.time()}, ensure_ascii=False).encode())
         if path == "/data/db.json":
             return self.reply(200, self.database())
+        if path == "/history.json":
+            with book.lock:
+                body = json.dumps({"sessions": book.data["sessions"], "gap": ledger.GAP, "hold": (book.data["last"].get(live.get("vehicle") or "") or {}).get("ores") or {}}).encode()
+            return self.reply(200, body)
         if path == "/check.jpg":
             pic = eyes.last_check.get("jpg")
             return self.reply(200, pic, "image/jpeg") if pic else self.reply(404)
@@ -302,16 +335,19 @@ def support_url():
 def window(cfg, address):
     """The control panel: connection on the left, everything that can be switched on the right."""
     import tkinter as tk, webbrowser
-    import qrcode
-    BG, FG, DIM, ORE, GOOD, BAD, SEL = "#12191b", "#e8eeec", "#9db0b1", "#f2b441", "#6fd08c", "#ff8a73", "#0d1315"
+    import qrcode, look
+    BG, CARD, FG, DIM, ORE, GOOD, BAD, SEL = "#0e1029", "#1b1f4b", "#f2f3ff", "#b4bae6", "#ffb83d", "#4fe0a0", "#ff8490", "#282d66"
     root = tk.Tk(); big = max(1.0, root.winfo_fpixels("1i") / 96)
-    root.title("Star Miner"); root.configure(bg=BG, padx=24, pady=18); root.resizable(False, False); root.geometry("+40+8")
-    left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=BG)
-    left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(32, 0))
-    text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=BG, fg=fg, font=("Segoe UI", size), justify="left", wraplength=int(330 * big))
+    root.title("Star Miner"); root.configure(bg=BG, padx=22, pady=20); root.resizable(False, False); root.geometry("+40+8")
+    pic = lambda png: tk.PhotoImage(data=png)
+    root.pics = pics = {"on": pic(look.switch(big, True)), "off": pic(look.switch(big, False)), "main": pic(look.plate(330 * big, 52 * big, "#7ff0ff", "#22b5ea", BG)),
+                        "quiet": pic(look.plate(330 * big, 38 * big, SEL, SEL, BG)), "new": pic(look.plate(330 * big, 38 * big, "#6df0b4", "#33c98a", BG)), "small": pic(look.plate(230 * big, 36 * big, SEL, SEL, CARD))}
+    left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=CARD, padx=24, pady=18)
+    left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(26, 0), fill="y")
+    text = lambda t, size=11, fg=FG, parent=left: tk.Label(parent, text=t, bg=parent.cget("bg"), fg=fg, font=("Segoe UI", size), justify="left", wraplength=int(330 * big))
     head = tk.Frame(left, bg=BG); head.pack(anchor="w")
     try:
-        logo = tk.PhotoImage(file=os.path.join(HERE, "site", "icon-192.png")); small = logo.subsample(4)
+        logo = tk.PhotoImage(file=os.path.join(HERE, "site", "icon-192.png")); small = logo.subsample(3)
         root.iconphoto(True, logo)
         if os.name == "nt":
             root.iconbitmap(default=os.path.join(HERE, "star-miner.ico"))
@@ -319,10 +355,10 @@ def window(cfg, address):
         tk.Label(head, image=small, bg=BG).pack(side="left", padx=(0, 10))
     except tk.TclError:
         pass
-    text("Star Miner", 18, FG, head).pack(side="left")
-    tk.Button(left, text="Відкрити в браузері", bg=ORE, fg="#1c1503", activebackground=ORE, relief="flat", font=("Segoe UI", 13, "bold"), padx=16, pady=9,
+    text("Star Miner", 20, FG, head).pack(side="left")
+    tk.Button(left, text="Відкрити в браузері", image=pics["main"], compound="center", bg=BG, fg="#04203a", activebackground=BG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI Semibold", 14),
               command=lambda: webbrowser.open(f"http://localhost:{PORT}/")).pack(fill="x", pady=(8, 12))
-    upd = tk.Button(left, bg=SEL, fg=DIM, activebackground=SEL, activeforeground=FG, relief="flat", font=("Segoe UI", 10), pady=5)
+    upd = tk.Button(left, image=pics["quiet"], compound="center", bg=BG, fg=DIM, activebackground=BG, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 11))
     upd.pack(fill="x", pady=(0, 10))
 
     def press():
@@ -354,39 +390,41 @@ def window(cfg, address):
 
     text("Що показувати", 14, FG, right).pack(anchor="w")
     keep = []  # Tk forgets variables that nothing holds
-    cols = tk.Frame(right, bg=BG); cols.pack(anchor="w")
-    halves = [tk.Frame(cols, bg=BG), tk.Frame(cols, bg=BG)]
+    cols = tk.Frame(right, bg=CARD); cols.pack(anchor="w")
+    halves = [tk.Frame(cols, bg=CARD), tk.Frame(cols, bg=CARD)]
     halves[0].pack(side="left", anchor="n"); halves[1].pack(side="left", anchor="n", padx=(28, 0))
     for n, (head, items) in enumerate(OPTIONS):
         side = halves[1 if n == 1 else 0]  # two columns, so the window fits a small screen
         text(head, 11, ORE, side).pack(anchor="w", pady=(10, 2))
         for key, label in items:
             v = tk.BooleanVar(value=live["show"][key]); keep.append(v)
-            tk.Checkbutton(side, text=label, variable=v, command=lambda k=key, v=v: set_option(cfg, k, v.get()), bg=BG, fg=FG, selectcolor=SEL,
-                           activebackground=BG, activeforeground=FG, font=("Segoe UI", 11), anchor="w", highlightthickness=0, bd=0).pack(anchor="w")
+            tk.Checkbutton(side, text="  " + label, variable=v, command=lambda k=key, v=v: set_option(cfg, k, v.get()), image=pics["off"], selectimage=pics["on"], indicatoron=False, compound="left", bg=CARD, fg=FG, selectcolor=CARD, offrelief="flat", overrelief="flat", relief="flat",
+                           activebackground=CARD, activeforeground=FG, font=("Segoe UI", 11), anchor="w", highlightthickness=0, bd=0, cursor="hand2").pack(anchor="w", pady=2)
     text("Мова в браузері", 11, ORE, halves[0]).pack(anchor="w", pady=(10, 2))
-    row = tk.Frame(halves[0], bg=BG); row.pack(anchor="w")
+    row = tk.Frame(halves[0], bg=CARD); row.pack(anchor="w")
     lang = tk.StringVar(value=live["lang"] or "uk"); keep.append(lang)
     for code, label in (("uk", "Українська"), ("en", "English")):
-        tk.Radiobutton(row, text=label, value=code, variable=lang, command=lambda: set_lang(cfg, lang.get()), bg=BG, fg=FG, selectcolor=SEL,
-                       activebackground=BG, activeforeground=FG, font=("Segoe UI", 11), highlightthickness=0, bd=0).pack(side="left", padx=(0, 12))
+        tk.Radiobutton(row, text=label, value=code, variable=lang, command=lambda: set_lang(cfg, lang.get()), bg=CARD, fg=FG, selectcolor=SEL,
+                       activebackground=CARD, activeforeground=FG, font=("Segoe UI", 11), highlightthickness=0, bd=0).pack(side="left", padx=(0, 12))
 
-    foot = tk.Frame(halves[1], bg=BG); foot.pack(anchor="w", pady=(26, 0))
+    foot = tk.Frame(halves[1], bg=CARD); foot.pack(anchor="w", pady=(26, 0))
     if support_url():
         tk.Button(foot, text="♥  Підтримати автора", bg=SEL, fg=ORE, activebackground=SEL, activeforeground=ORE, relief="flat", font=("Segoe UI", 11), padx=12, pady=6,
                   command=lambda: webbrowser.open(support_url())).pack(anchor="w", pady=(0, 10))
-    check = tk.Button(foot, text="Знімок для налаштування", bg=SEL, fg=FG, activebackground=SEL, activeforeground=FG, relief="flat", font=("Segoe UI", 10), padx=10, pady=5,
+    check = tk.Button(foot, text="Знімок для налаштування", image=pics["small"], compound="center", bg=CARD, fg=FG, activebackground=CARD, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 10),
                       command=lambda: live.update(check="wait"))
     check.pack(anchor="w")
     hint = text("Якщо сканер читається неправильно: натисни, повернись у гру з увімкненим майнінгом. За 5 секунд на робочому столі з'являться два файли StarMiner-check.", 9, DIM, foot); hint.pack(anchor="w", pady=(4, 12))
     text("© 2026 Serganiuk. Усі права захищено.\nНеофіційна програма фанатів Star Citizen.", 9, DIM, foot).pack(anchor="w")
+
+    look.dark_title(root)
 
     def tick():
         u = updater.state
         said = {"latest": f"Версія {BUILD}, найновіша", "offline": f"Версія {BUILD}. Перевірити оновлення", "restart": "Перезапускаю…",
                 "again": "Не докачалося. Натисни ще раз", "failed": "Не вийшло оновити. Натисни ще раз", "full": "Потрібна повна нова версія з GitHub"}.get(u["text"], f"Завантажую {u['text']}" if u["busy"] else f"Версія {BUILD}")
         go = bool(u["new"]) and not u["busy"] and u["text"] not in ("again", "failed", "full")
-        upd.config(text=f"Оновити до версії {u['new']}" if go else said, bg=GOOD if go else SEL, fg="#0c1f12" if go else DIM)
+        upd.config(text=f"Оновити до версії {u['new']}" if go else said, image=pics["new" if go else "quiet"], fg="#0c1f12" if go else DIM)
         c = live.get("check")
         check.config(text="Повернись у гру…" if c in ("wait", "now") else "Готово: файли на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
         eye, on, pad = live["eyes"], live["show"], time.time() - Web.seen < 6
@@ -472,7 +510,7 @@ def main():
         srv = Server(("0.0.0.0", PORT), Web)
     except OSError:
         return trouble(f"Порт {PORT} зайнятий іншою програмою. Закрий її або перезавантаж комп'ютер і спробуй ще раз.")
-    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ()), (Web.refresh, ()), (updater.watch, (Web.site_url, BUILD))):
+    for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f), mined=count_mined, clock=see_clock), ()), (keep_time, ()), (srv.serve_forever, ()), (Web.refresh, ()), (updater.watch, (Web.site_url, BUILD))):
         threading.Thread(target=target, args=args, daemon=True).start()
     if "--update-now" in sys.argv:  # used by the build check
         updater.run(Web.site_url, HERE, RUNTIME, lambda: os._exit(0))

@@ -119,7 +119,7 @@ qr=MagicMock();qr.QRCode.return_value.get_matrix.return_value=[[True,False]]*2
 sys.modules.update(tkinter=tk,qrcode=qr);helper.CFG=t+"/cfg.json";cfg={}
 helper.window(cfg,"http://x");tk.Entry.return_value.bind.call_args[0][1]();assert cfg["pass"]=="abc" and json.load(open(helper.CFG))["pass"]=="abc"
 live0=helper.live;assert set(live0["show"])==set(helper.KEYS) and all(live0["show"].values())
-boxes=[c.kwargs["command"] for c in tk.Checkbutton.call_args_list];assert len(boxes)==len(helper.KEYS)==18
+boxes=[c.kwargs["command"] for c in tk.Checkbutton.call_args_list];assert len(boxes)==len(helper.KEYS)==20
 tk.BooleanVar.return_value.get.return_value=False
 live0["rock"]={"mass":1};boxes[helper.KEYS.index("eyes")]();boxes[helper.KEYS.index("lan")]();boxes[helper.KEYS.index("sell")]()
 assert live0["rock"] is None and json.load(open(helper.CFG))["show"]["sell"] is False
@@ -160,6 +160,18 @@ SC=W((2130,1160,"MASS"),(2290,1160,"15835"),(2130,1185,"RESISTANCE"),(2290,1185,
 SC=[(w,x,y-450,a,b) for w,x,y,a,b in SC]+[("-",2270,718,5,5)]
 r=eyes.read_panel(HUD+SC,RB);assert (r["mass"],r["res"],r["inst"],r["parts"])==(15835,45,312.5,[{"k":"lindinium","pct":31.4}]),r
 assert eyes.read_loadout(W((0,0,"RIEGER-C3"),(140,0,"MODULE"),(0,40,"FOCUS"),(80,40,"III"),(130,40,"MODULE"),(0,80,"HELIX"),(80,80,"I"),(100,80,"MINING"),(200,80,"LASER"),(0,120,"FOCUS")),{k:[x["n"] for x in D2["gear"][k]] for k in("lasers","modules")})=={"lasers":["Helix I"],"modules":["Focus III","Rieger-C3"]}
+CG=W((2090,1070,"CARGO"),(2200,1070,"25.41"),(2270,1070,"/"),(2300,1070,"48.00"),(2380,1070,"SCU"),(2085,1110,"16.70"),(2155,1110,"SCU"),(2200,1110,"BEXALITE"),(2320,1110,"(RAW)"),(2400,1110,"382"),(2085,1140,"6.86"),(2150,1140,"SCU"),(2200,1140,"INERT"),(2270,1140,"MATERIALS"),(2085,1170,"0.93"),(2150,1170,"SCU"),(2200,1170,"IRON"),(2270,1170,"(ORE)"),(2400,1170,"710"),(2085,1200,"0.92"),(2150,1200,"SCU"),(2200,1200,"GOLD(ORE)"))
+c=eyes.read_cargo(CG,RB);assert c=={"total":25.41,"ores":{"bexalite":16.7,"iron":.93,"gold":.92}},c
+assert eyes.read_cargo([w for w in CG if w[0]!="16.70"],RB) is None  # a line is missing: do not trust it
+import ledger
+B=ledger.Ledger(t0_:=t+"/hist.json");H=lambda tot,**o:{"total":tot,"ores":o}
+B.playing(1000);assert not B.put("P",H(5,iron=5),1001) and B.data["sessions"][-1]["ores"]=={}  # what lay in the hold before is not counted
+assert B.put("P",H(9,iron=5,gold=4),1060) and not B.put("P",H(9,iron=50,gold=4),1070)  # a misread number is refused
+B.put("P",H(0),1080);assert B.put("P",H(2,gold=2),1090) and B.data["sessions"][-1]["ores"]=={"gold":6}  # selling takes nothing away
+B.playing(1150);assert len(B.data["sessions"])==1;B.playing(1300);assert len(B.data["sessions"])==2  # the game was closed: a new session
+assert ledger.Ledger(t0_).data["sessions"][0]["ores"]=={"gold":6}
+Z=ledger.Fuse();assert Z.hold({"iron":1},0.1) is None;a=Z.hold({"quantainium":3},100);assert a["until"]==1000 and not a["exact"]
+Z.clock(["21:30","12:00"],110);assert not Z.state["exact"];Z.clock(["21:22","12:00"],118);assert Z.state["exact"] and abs(Z.state["until"]-1400)<=1;assert Z.hold({"iron":1},200) is None
 print("ore names on screen OK")
 
 import updater,hashlib,http.server,functools

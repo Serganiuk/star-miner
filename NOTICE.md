@@ -10,3 +10,5 @@ Industries, Cloud Imperium and ship, item and place names belong to their owners
   licenses in that repository. Their texts are included in the Windows program.
 - The Windows program also contains Python, Tcl/Tk, gRPC, Protocol Buffers, Pillow,
   winocr, PyWinRT and qrcode, each under its own open source license.
+
+Approximate refining yield, time and fee per method: scminer.rocks (Star Citizen 5.0).

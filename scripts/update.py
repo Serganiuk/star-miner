@@ -110,8 +110,12 @@ def build_prices(get):
         e["raw"].sort(key=lambda p: -p[1]); e["ref"].sort(key=lambda p: -p[1]); e["yield"].sort(key=lambda p: -p[1])
     if len(terms) < 30 or sum(bool(e["ref"]) for e in prices.values()) < 20:
         raise RuntimeError("UEX returned too little data")
-    methods = [{"n": m["name"], "y": m.get("rating_yield"), "c": m.get("rating_cost"), "s": m.get("rating_speed")}
-               for m in uex("refineries_methods", get)]
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "refining.json"), encoding="utf-8") as f:
+        known = json.load(f)["methods"]
+    methods = []
+    for m in uex("refineries_methods", get):  # est: base yield %, minutes per SCU, aUEC per SCU
+        est = next((v for k, v in known.items() if k.split()[0].lower() == m["name"].split()[0].lower()), None)
+        methods.append({"n": m["name"], "y": m.get("rating_yield"), "c": m.get("rating_cost"), "s": m.get("rating_speed"), "est": est})
     return {"terminals": terms, "prices": prices, "methods": methods}
 
 
