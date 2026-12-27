@@ -197,9 +197,20 @@ def look(img, ocr, names, sigs, seen=None):
 
 def windows_ocr():
     import winocr
+    from PIL import Image
+    lang, err = None, None
+    for tag in ("en", "en-US", "en-GB", "es", "es-ES", "es-MX", "de", "fr", "pl", "it"):  # any Latin alphabet reads the scanner
+        try:
+            winocr.recognize_pil_sync(Image.new("RGBA", (64, 64)), tag)
+            lang = tag
+            break
+        except Exception as e:
+            err = e
+    if not lang:
+        raise RuntimeError(f"no OCR language ({err})")
 
     def run(img):
-        r = winocr.recognize_pil_sync(img.convert("RGBA"), "en")
+        r = winocr.recognize_pil_sync(img.convert("RGBA"), lang)
         return [(w["text"], w["bounding_rect"]["x"], w["bounding_rect"]["y"], w["bounding_rect"]["width"], w["bounding_rect"]["height"])
                 for l in r["lines"] for w in l["words"]]
     return run
@@ -224,13 +235,27 @@ def game_picture():
     return ImageGrab.grab(bbox=(p.x, p.y, p.x + r.right, p.y + r.bottom), all_screens=True)
 
 
+def save_check(img, ocr, live, folder=None):
+    """Only when the person asks: one picture of the game and the text read from it, on the desktop."""
+    import json, os
+    home = os.path.expanduser("~")
+    folder = folder or next((p for p in (os.path.join(home, "OneDrive", "Desktop"), os.path.join(home, "Desktop")) if os.path.isdir(p)), home)
+    img.convert("RGB").save(os.path.join(folder, "StarMiner-check.png"))
+    W, H = img.size
+    text = [f"{img.size}", json.dumps({k: v for k, v in live.items() if k not in ("show", "site")}, ensure_ascii=False)]
+    for name, words in [("whole", crop_words(ocr, img, (0, 0, W, H), 1.5)), *((f"part {i}", w) for i, w in enumerate(small_print(img, ocr)))]:
+        text += [f"== {name}"] + [" | ".join(w[0] for w in row) + f"   @{int(row[0][1])},{int(row[0][2])}" for row in rows(words)]
+    with open(os.path.join(folder, "StarMiner-check.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(text))
+
+
 def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: None):
     if grab is None:
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
     sig, rock, fit, db, db_at = Steady(), Steady(), Steady(), {}, 0
-    deep = 0
+    deep = front = 0
     while True:
         try:
             if not (live.get("show") or {}).get("eyes", True):
@@ -245,8 +270,15 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 db, db_at = get_db(), time.time()
             img = grab()
             if img is None:
-                live["eyes"] = "game not in front"
+                live["eyes"], front = "game not in front", 0
             else:
+                front = front or time.time()
+                if live.get("check") == "wait" and time.time() - front >= 5:
+                    try:
+                        save_check(img, ocr, live)
+                        live["check"] = "done"
+                    except Exception:
+                        live["check"] = "fail"
                 names, sigs = known(db, live.get("location") or [])
                 seen = []
                 r, s = look(img, ocr, names, sigs, seen)

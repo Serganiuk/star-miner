@@ -274,7 +274,9 @@ function draw(keep) {
   $('#tabs').innerHTML = TABS.filter(x => x === 'live' || on(x)).map(x => `<button data-act="tab" data-v="${x}" ${S.tab === x ? 'aria-current="page"' : ''}>${t(x)}</button>`).join('');
   $('#lang').textContent = lang === 'uk' ? 'EN' : 'УКР'; $('#refresh').textContent = '↻'; $('#refresh').setAttribute('aria-label', t('refresh')); $('#menu').textContent = '☰'; $('#menu').setAttribute('aria-label', t('settings'));
   $('#fresh').textContent = db && db.updated ? `${t('updated')} ${new Date(db.updated).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}${db.game ? `, ${t('patch')} ${db.game}` : ''}` : '';
+  const kept = new Map([...document.querySelectorAll('#view canvas')].map(c => [c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || '') + (c.dataset.scope || ''), c]));
   $('#view').innerHTML = S.tab === 'menu' ? vMenu() : !ready() ? `<p>${t(loadErr ? 'loaderr' : 'nodata')}</p>` : { rocks: vRocks, places: vPlaces, calc: vCalc, gear: vGear, live: vLive }[S.tab]();
+  document.querySelectorAll('#view canvas').forEach(c => { const o = kept.get(c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || '') + (c.dataset.scope || '')); if (o) { Object.assign(o.dataset, { ...c.dataset }); c.replaceWith(o); } }); // moving pictures go on without a blink
   if (keep) { scrollTo(0, y); if (id) { const e = document.getElementById(id) || document.querySelector(`[data-c="${id}"]`); if (e) e.focus(); } } else scrollTo(0, 0);
 }
 function push() { history.pushState({ ...S, all: {} }, ''); }

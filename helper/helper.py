@@ -104,10 +104,12 @@ def telemetry(cfg):
                         call.cancel()
                         break
                     live.update(read_frame(m), connected=True, note="ok", at=int(time.time()))
+            live.update(connected=False, mining=False, note="ENDED")  # the game closed the stream
         except grpc.RpcError as e:
             code = e.code().name
             live.update(connected=False, mining=False, note=code)
             if code in ("UNAUTHENTICATED", "RESOURCE_EXHAUSTED"):
+                live["bad_pass"] = True
                 cfg["pass"] = ""  # never repeat a wrong passphrase: the window asks for a new one
                 save(cfg)
                 live["note"] = code
@@ -222,7 +224,7 @@ class Web(BaseHTTPRequestHandler):
 def lan_ip():
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
+            s.connect(("8.8.8.8", 53))  # sends nothing: only asks Windows which network is in use
             return s.getsockname()[0]
     except OSError:
         return "127.0.0.1"
@@ -233,7 +235,10 @@ def selftest():
     from PIL import Image, ImageDraw, ImageFont
     im = Image.new("RGB", (900, 220), "black")
     ImageDraw.Draw(im).text((40, 60), "MASS 9,120  RESISTANCE 42%", fill="white", font=ImageFont.load_default(48))
-    words = eyes.windows_ocr()(im)
+    got = []
+    t = threading.Thread(target=lambda: got.extend(eyes.windows_ocr()(im)))  # in a thread, as in real use
+    t.start(); t.join(60)
+    words = got
     return 0 if any("MASS" in w[0].upper() for w in words) else 1
 
 
@@ -288,7 +293,7 @@ def window(cfg, address):
 
     def accept(*_):
         if entry.get().strip():
-            cfg["pass"] = entry.get().strip(); save(cfg); entry.delete(0, "end"); live["note"] = "connecting"
+            cfg["pass"] = entry.get().strip(); live["bad_pass"] = False; save(cfg); entry.delete(0, "end"); live["note"] = "connecting"
     entry.bind("<Return>", accept)
     tk.Button(box, text="OK", command=accept).pack(side="left", padx=6)
     qr = tk.Frame(left, bg=BG); qr.pack(anchor="w", pady=(12, 0))
@@ -323,15 +328,21 @@ def window(cfg, address):
     if support_url():
         tk.Button(foot, text="♥  Підтримати автора", bg=SEL, fg=ORE, activebackground=SEL, activeforeground=ORE, relief="flat", font=("Segoe UI", 11), padx=12, pady=6,
                   command=lambda: webbrowser.open(support_url())).pack(anchor="w", pady=(0, 10))
+    check = tk.Button(foot, text="Знімок для налаштування", bg=SEL, fg=FG, activebackground=SEL, activeforeground=FG, relief="flat", font=("Segoe UI", 10), padx=10, pady=5,
+                      command=lambda: live.update(check="wait"))
+    check.pack(anchor="w")
+    hint = text("Якщо сканер читається неправильно: натисни, повернись у гру з увімкненим майнінгом. За 5 секунд на робочому столі з'являться два файли StarMiner-check.", 9, DIM, foot); hint.pack(anchor="w", pady=(4, 12))
     text("© 2026 Serganiuk. Усі права захищено.\nНеофіційна програма фанатів Star Citizen.", 9, DIM, foot).pack(anchor="w")
 
     def tick():
+        c = live.get("check")
+        check.config(text="Повернись у гру…" if c == "wait" else "Готово: файли на робочому столі" if c == "done" else "Не вдалося зберегти" if c == "fail" else "Знімок для налаштування")
         eye, on, pad = live["eyes"], live["show"], time.time() - Web.seen < 6
-        state = ((live["connected"], "З'єднання з грою вимкнено" if not on["telemetry"] else "Гра підключена" if live["connected"] else "Чекаю на гру"),
+        state = ((live["connected"], "З'єднання з грою вимкнено" if not on["telemetry"] else "Не та passphrase: скопіюй її з гри ще раз" if live.get("bad_pass") else "Гра підключена" if live["connected"] else "Чекаю на гру"),
                  (eye == "ok" and on["eyes"], "Читання екрана вимкнено" if not on["eyes"] else "Бачу екран гри" if eye == "ok" else "Не можу читати екран: " + eye[7:80] if eye.startswith("error") else "Екран читаю, коли гра попереду"),
                  (pad and on["lan"], "Доступ для iPad вимкнено" if not on["lan"] else "iPad або телефон на зв'язку" if pad else "iPad або телефон ще не підключено"))
         for l, (ok, t) in zip(lights, state):
-            l.config(text="●  " + t, fg=GOOD if ok else BAD if t.startswith("Не можу") else DIM)
+            l.config(text="●  " + t, fg=GOOD if ok else BAD if t.startswith("Не ") else DIM)
         if cfg.get("pass"):
             box.pack_forget()
         elif not box.winfo_ismapped():
@@ -343,6 +354,25 @@ def window(cfg, address):
         root.after(700, tick)
     tick()
     root.mainloop()
+
+
+def already_running():
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{PORT}/live", timeout=2) as r:
+            return json.load(r).get("helper") == 1
+    except Exception:
+        return False
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"  # on Windows it would let two programs share one port
+    daemon_threads = True
+
+
+def trouble(text):
+    import tkinter
+    from tkinter import messagebox
+    root = tkinter.Tk(); root.withdraw(); messagebox.showerror("Star Miner", text); root.destroy()
 
 
 def main():
@@ -366,7 +396,14 @@ def main():
     Web.key = cfg["key"]
     with open(os.path.join(HERE, "site_url.txt"), encoding="utf-8") as f:
         Web.site_url = live["site"] = f.read().strip()
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Web)
+    if already_running():  # a second start only opens the page
+        import webbrowser
+        webbrowser.open(f"http://localhost:{PORT}/")
+        return
+    try:
+        srv = Server(("0.0.0.0", PORT), Web)
+    except OSError:
+        return trouble(f"Порт {PORT} зайнятий іншою програмою. Закрий її або перезавантаж комп'ютер і спробуй ще раз.")
     for target, args in ((telemetry, (cfg,)), (lambda: eyes.watch(live, lambda: json.loads(Web.database()), remember=lambda f: remember(cfg, f)), ()), (srv.serve_forever, ())):
         threading.Thread(target=target, args=args, daemon=True).start()
     window(cfg, f"http://{lan_ip()}:{PORT}/?k={cfg['key']}")

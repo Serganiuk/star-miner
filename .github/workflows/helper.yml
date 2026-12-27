@@ -33,6 +33,8 @@ jobs:
           ./dist/StarMinerHelper.exe & sleep 15
           curl -sf http://127.0.0.1:8787/live
           curl -sf http://127.0.0.1:8787/ | grep -q art.js
+          ./dist/StarMinerHelper.exe & sleep 12   # a second start must not make a second program
+          test "$(netstat -ano | grep -c "0.0.0.0:8787 .*LISTENING")" = 1
           curl -sf http://127.0.0.1:8787/data/db.json | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['mining']['ores'])>20; print(len(d['mining']['ores']),'ores')"
           python - <<'PY'
           import ctypes, os

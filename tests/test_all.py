@@ -127,3 +127,8 @@ assert json.loads(req("127.0.0.1","/live")[2])["show"]["sell"] is False
 if not ip.startswith("127."): assert req(ip,"/?k=secret")[0]==403  # iPad access switched off
 eyes.watch(live0,lambda:db,lambda:1/0,ocr,once=True);assert live0["eyes"]=="off"
 print("window and switches OK")
+
+eyes.save_check(shot(P),ocr,{"mode":"MINING","show":{}},t);x=open(t+"/StarMiner-check.txt").read();assert "RESISTANCE" in x and os.path.getsize(t+"/StarMiner-check.png")>1000
+import socket as sk
+helper.PORT=port;assert helper.already_running();s0=sk.socket();s0.bind(("127.0.0.1",0));helper.PORT=s0.getsockname()[1];assert not helper.already_running()
+print("home use OK")

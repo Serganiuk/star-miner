@@ -1,5 +1,6 @@
 /* All pictures are made here by code and lit on the graphics card: rocks, gems, planets, laser, scanner. */
-(function (g) {
+(function Main(g) {
+  const inWorker = typeof document === 'undefined';
   const COLORS = { quantainium:'#e8932a', savrilium:'#d9542b', stileron:'#a8322b', riccite:'#c9577f', lindinium:'#8a6fd0', ouratite:'#8e3fc0', bexalite:'#37b57e', borase:'#4d8fd0', gold:'#e0a83a', taranite:'#2fa89a', beryl:'#5fbf72', agricium:'#3fa9c4', laranite:'#7d58cc', tungsten:'#8b98a3', titanium:'#aab4ba', torite:'#b8662f', aslarite:'#63b0a4', hephaestanite:'#b5553c', corundum:'#c73a50', quartz:'#d9d2e2', copper:'#c06a3c', tin:'#a8a292', iron:'#8f4a33', aluminum:'#b3bcc2', silicon:'#6e80a0', ice:'#b5dcf0', hadanite:'#d9409f', janalite:'#e8c03a', dolivine:'#74b83a', aphorite:'#9a5fe0', beradom:'#d97a35', feynmaline:'#35b5d6', glacosite:'#6cc9da', carinite:'#d86a2a', 'carinite (pure)':'#e0862e', jaclium:'#4fce86', saldynium:'#d8ca45', sadaryx:'#d63a94' };
   const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -44,6 +45,14 @@
       for (let q = 0; q < 6; q++) { const A = at(q, 0, 1), B = at(q + 1, 0, 1), D = at(q, c.h * (.9 + sides[q] * .1), .93), E = at(q + 1, c.h * (.9 + sides[(q + 1) % 6] * .1), .93); add(A, B, E); add(A, E, D); add(D, E, tip); }
     }
     return { d: new Float32Array(d), f: new Uint16Array(f) };
+  }
+  if (inWorker) { g.onmessage = e => { const { id, k, isGem, list, detail } = e.data, m = isGem ? gem(k, Math.min(detail, 4)) : rock(k, list, detail); g.postMessage({ id, d: m.d, f: m.f.slice() }, [m.d.buffer]); }; return; }
+  // the heavy shape is made in the background; a light one stands in until it is ready
+  const ready = new Map(), asked = new Set(); let helper = null;
+  function shape(id, k, isGem, list, detail) {
+    if (ready.has(id)) return ready.get(id);
+    if (!asked.has(id)) { asked.add(id); try { if (!helper) { helper = new Worker(URL.createObjectURL(new Blob([`(${Main})(self)`], { type: 'text/javascript' }))); helper.onmessage = e => { if (ready.size > 12) { const old = ready.keys().next().value; ready.delete(old); asked.delete(old); } ready.set(e.data.id, e.data); }; } helper.postMessage({ id, k, isGem, list, detail }); } catch { ready.set(id, isGem ? gem(k, 4) : rock(k, list, 5)); } }
+    return ready.get(id) || null;
   }
   const VS = `attribute vec3 p,n,o;attribute vec2 c;uniform mat3 R;uniform vec3 S;varying vec3 P,N,O;varying vec2 C;varying float Y;void main(){P=p;N=n;O=o;C=c;vec3 q=R*p;Y=q.y;gl_Position=vec4(q.xy*S.x+S.yz*S.x*0.+vec2(S.y,S.z),-q.z*.3,1.);}`;
   const FS = `precision highp float;varying vec3 P,N,O;varying vec2 C;varying float Y;uniform vec3 L,V,K0,K1,K2,H,T;uniform vec4 U;uniform float F;
@@ -101,7 +110,7 @@
     gl.uniformMatrix3fv(u.R, false, R); gl.uniform3f(u.S, scale, o.x || 0, o.y || 0); gl.uniform3fv(u.L, back(R, o.light || norm([-.62, .52, .5]))); gl.uniform3fv(u.V, back(R, [0, 0, 1])); const K = o.colors || []; ['K0', 'K1', 'K2'].forEach((k, i) => gl.uniform3fv(u[k], K[i] || [0, 0, 0])); gl.uniform3fv(u.H, o.hit ? back(R, o.hit) : [9, 9, 9]); gl.uniform4fv(u.U, o.u || [0, 0, 0, 0]); gl.uniform1f(u.F, o.seed || 0); gl.drawElements(gl.TRIANGLES, buf.n, gl.UNSIGNED_SHORT, 0); return cv;
   }
   const seedOf = s => (hash(s) % 97) / 7;
-  function ore(px, k, isGem, parts, angle, detail, o = {}) { const list = parts || [{ k, pct: 30 }], id = k + (isGem ? 'g' : JSON.stringify(list)) + detail, b = buffer(id, () => isGem ? gem(k, Math.min(detail, 4)) : rock(k, list, detail)); return shoot(px, 'rock', b, spin(angle, isGem ? .28 : .3), (isGem ? .8 : .66) * (o.zoom || 1), { ...o, y: isGem ? -.02 : 0, colors: isGem ? [lin(color(k))] : list.map(p => lin(color(p.k))), seed: seedOf(k) }); }
+  function ore(px, k, isGem, parts, angle, detail, o = {}) { const list = parts || [{ k, pct: 30 }], id = k + (isGem ? 'g' : JSON.stringify(list)); let b; const full = detail > 5 && !buffers.has(id + detail) ? shape(id + detail, k, isGem, list, detail) : null; if (detail > 5 && !full && !buffers.has(id + detail)) detail = 3; b = buffer(id + detail, () => full || (isGem ? gem(k, Math.min(detail, 4)) : rock(k, list, detail))); return shoot(px, 'rock', b, spin(angle, isGem ? .28 : .3), (isGem ? .8 : .66) * (o.zoom || 1), { ...o, y: isGem ? -.02 : 0, colors: isGem ? [lin(color(k))] : list.map(p => lin(color(p.k))), seed: seedOf(k) }); }
   const pics = new Map(), slug = s => String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const memo = (id, f) => { if (!pics.has(id)) { let u = ''; try { u = start() ? f().toDataURL('image/webp', .86) : ''; } catch { u = ''; } pics.set(id, u || 'icon.svg'); } return pics.get(id); };
   const drawOre = (k, isGem, px = 176) => ore(px, k, isGem, null, .7, 5, { zoom: isGem ? 1.02 : 1.14 });
@@ -118,8 +127,9 @@
   const placeId = (n, t) => /planet|moon/i.test(t || '') ? 'p-' + slug(n) : 'a-' + hash(n) % 8;
   const place = (n, t) => have.has(placeId(n, t)) ? `img/${placeId(n, t)}.webp` : memo('p' + n + t, () => drawPlace(n, t));
   // ---- moving pictures: canvas[data-rock] and canvas[data-scope]
-  const calm = matchMedia('(prefers-reduced-motion: reduce)'); let last = 0, bits = [], slow = 0;
-  function size(cv2) { const s = cv2.clientWidth, d = Math.min(slow > 25 ? 1 : 1.75, devicePixelRatio || 1), px = Math.round(s * d); if (cv2.width !== px || cv2.height !== px) cv2.width = cv2.height = px; return [s, d, px]; }
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'); let last = 0, bits = [], level = 0, avg = 16, since = 0;
+  const PACE = /^(localhost|127\.)/.test(location.hostname) ? 30 : 14; // on the PC that runs the game: half the pace, more left for the game
+  function size(cv2) { const s = cv2.clientWidth, d = Math.min([1.75, 1.25, 1, .7][level], devicePixelRatio || 1), px = Math.round(s * d); if (cv2.width !== px || cv2.height !== px) cv2.width = cv2.height = px; return [s, d, px]; }
   function drawRock(el, t, dt) {
     const [s, d, px] = size(el); if (!s) return; const c = el.getContext('2d'), k = el.dataset.rock, isGem = el.dataset.gem === '1', hot = el.dataset.laser === '1', scan = el.dataset.scan === '1', parts = el.dataset.parts ? JSON.parse(el.dataset.parts) : null;
     if (!start()) { if (!el.dataset.pic) { el.dataset.pic = 1; const i = new Image(); i.onload = () => c.drawImage(i, 0, 0, el.width, el.height); i.src = thumb(k, isGem); } return; }
@@ -150,9 +160,10 @@
     const gl2 = c.createLinearGradient(m - R, m - R, m + R * .2, m + R * .4); gl2.addColorStop(0, 'rgba(255,255,255,.2)'); gl2.addColorStop(.42, 'rgba(255,255,255,.035)'); gl2.addColorStop(.43, 'rgba(255,255,255,0)'); c.fillStyle = gl2; c.fillRect(0, 0, s, s); c.restore();
   }
   function frame(now) {
-    requestAnimationFrame(frame); if (document.hidden || now - last < 31) return; const dt = Math.min(.08, (now - last) / 1000); last = now; const t0 = performance.now(); let n = 0;
+    requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const gap = now - last; if (gap < PACE) return; last = now; const dt = Math.min(.08, gap / 1000); let n = 0;
     for (const el of document.querySelectorAll('canvas[data-rock],canvas[data-scope]')) { if (calm.matches && el.dataset.done) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; el.dataset.done = 1; n++; el.dataset.rock ? drawRock(el, now / 1000, dt) : drawScope(el, now / 1000); }
-    if (n) slow = performance.now() - t0 > 28 ? Math.min(60, slow + 1) : Math.max(0, slow - .05); // a weak device gets a smaller picture
+    // a slow device gets a smaller picture until it moves evenly
+    if (n && gap < 400) { avg += (gap - avg) * .06; if (++since > 45) { if (avg > PACE + 16 && level < 3) { level++; since = 0; avg = PACE; } } }
   }
   requestAnimationFrame(frame);
   function gauge(label, text, part, tone) {
