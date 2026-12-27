@@ -54,7 +54,7 @@ def shot(items,size=(1920,1080)):
     im=Image.new("RGB",size,(12,18,30));q=ImageDraw.Draw(im)
     for x,y,t,s in items: q.text((x,y),t,font=F(s),fill=(255,190,90))
     return im
-far=shot([(900,400,"12,000",22),(60,1000,"10,110",22),(1700,60,"SCM 210",20)])
+far=shot([(900,400,"11,655",22),(60,1000,"10,110",22),(1700,60,"SCM 210",20)])
 P=[(1300,300,"SCAN RESULTS",24)]+[(1300,340+i*36,a,22) for i,a in enumerate(["AGRICIUM (ORE)","MASS","RESISTANCE","INSTABILITY"])]+[(1560,376+i*36,a,22) for i,a in enumerate(["9,120","42%","350.25"])]+[(1300,500,"COMPOSITION",22),(1560,500,"24.50 SCU",22)]+[(1300,540+i*36,a,22) for i,a in enumerate(["38.20%  AGRICIUM (ORE)","5.10%  ALUMINUM (ORE)","56.70%  INERT MATERIALS"])]
 L={"location":["Stanton","Unknown rock"]};frames=[None,far,far,shot(P),shot(P)]
 it=iter(frames);db=json.load(open(out))
@@ -67,7 +67,7 @@ eyes.time=types.SimpleNamespace(time=__import__("time").time,sleep=lambda s:None
 try: eyes.watch(L,lambda:db,grab,ocr)
 except Stop: pass
 print({k:L.get(k) for k in("signal","rock","eyes")})
-assert L["signal"]["sig"]==12000 and {"k":"agricium","count":3} in L["signal"]["ores"]
+assert L["signal"]["sig"]==11655 and {"k":"agricium","count":3} in L["signal"]["ores"]
 k=L["rock"];assert (k["mass"],k["res"],k["inst"],k["scu"])==(9120,42,350.25,24.5) and k["parts"]==[{"k":"agricium","pct":38.2},{"k":"aluminum","pct":5.1}],k
 W=lambda *a:[(t,x,y,len(t)*12,20) for x,y,t in a]
 assert eyes.read_panel(W((0,0,"MASS"),(200,0,"9,120"),(0,40,"RESISTANCE"),(200,40,"0%"),(0,80,"INSTABILITY"),(200,80,"0.00")),{}) is None  # scan still running
