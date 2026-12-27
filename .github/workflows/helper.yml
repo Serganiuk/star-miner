@@ -113,9 +113,9 @@ jobs:
           taskkill //F //IM python.exe || true
       - name: Update from version 18, as people have it, and start again
         run: |
-          git fetch -q origin 6311176 --depth 1 || true
+          git fetch -q --depth 1 origin 63111769e16e2bf4675a83df19f3771d06974ed0
           rm -rf old18 && cp -r dist/StarMiner old18
-          mkdir t18 && git archive 6311176 helper site LICENSE | tar -x -C t18
+          mkdir t18 && git archive 63111769e16e2bf4675a83df19f3771d06974ed0 helper site LICENSE | tar -x -C t18
           rm -rf old18/app/*.py old18/app/site && cp t18/helper/*.py old18/app/ && cp -r t18/site old18/app/site && echo 18 > old18/app/build.txt
           python - <<'PY'
           import hashlib, json, os

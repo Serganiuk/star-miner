@@ -83,3 +83,4 @@ table{background:#1a1e4a;border-radius:18px;overflow:hidden}tr:last-child>*{bord
 header::after{content:"";display:block;height:6px;background:var(--tape)}
 .seek,.ahead,.stage{position:relative}.box.seek,.box.ahead{padding-top:28px;overflow:hidden}.box.seek::before,.box.ahead::before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:var(--tape)}
 #fuse{border:8px solid transparent;background:linear-gradient(120deg,#3a2605,#6b4506) padding-box,var(--tape) border-box}#fuse.hot{background:linear-gradient(120deg,#7a0f2b,#c2263f) padding-box,var(--tape) border-box}
+.scope{width:min(620px,100%);aspect-ratio:16/10;flex:1 1 380px;max-width:620px}.seek{flex-wrap:wrap;padding:28px 18px 18px}.seek>div{flex:1 1 230px}.seek h2{margin:0 0 6px;font-size:26px;color:var(--text)}@media(max-width:700px){.seek>div{text-align:center}}
