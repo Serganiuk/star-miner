@@ -43,7 +43,7 @@ jobs:
           ctypes.windll.shcore.SetProcessDpiAwareness(2)
           u = ctypes.windll.user32
           u.FindWindowW.restype = wintypes.HWND
-          h = wintypes.HWND(u.FindWindowW(None, "Star Miner"))
+          h = wintypes.HWND(u.FindWindowW("TkTopLevel", "Star Miner"))
           assert h.value, "no window"
           u.SetForegroundWindow(h)
           r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
