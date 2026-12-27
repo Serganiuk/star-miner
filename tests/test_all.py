@@ -153,7 +153,7 @@ v=shot([(1500,500,"TORITE",20),(1500,528,"15.2 km",18),(900,820,"LINDINIUM",20),
 D2=json.load(open(R+"/site/data/db.json"));Q={"location":["Nyx"]};it=iter([v]*5)
 try: eyes.watch(Q,lambda:D2,grab,ocr)
 except Stop: pass
-assert sorted(c["k"] for c in Q["contacts"])==["lindinium","torite"] and all(15000<c["m"]<16000 for c in Q["contacts"]),Q
+assert len(Q["contacts"])==1 and Q["contacts"][0]["k"] in ("lindinium","torite") and 15000<Q["contacts"][0]["m"]<16000,Q  # only the one nearest to the crosshair
 # the real mining screen (3440x1440): the laser table repeats RESISTANCE, the cargo list repeats ore names, stars are dots
 HUD=W((1080,1160,"FRACTURE"),(1190,1160,"PWR"),(1260,1160,"119"),(1080,1185,"RESISTANCE"),(1260,1185,"70"),(1080,1210,"INSTABILITY"),(1260,1210,"100"),(2090,1070,"CARGO"),(2085,1140,"13.58"),(2150,1140,"SCU"),(2200,1140,"BEXALITE"),(2320,1140,"(RAW)"),(2400,1140,"382"),(2085,1170,"0.93"),(2150,1170,"SCU"),(2200,1170,"IRON"),(2280,1170,"(ORE)"))
 AIM=W((1610,880,"LINDINIUM"),(1730,880,"(ORE)"),(1660,905,"135.2m"),(1640,560,"FRACTURE"),(1750,560,"MODE"))

@@ -343,7 +343,7 @@ def distances(words):
     return out
 
 
-def read_names(words, ores):
+def read_names(words, ores, spots=None):
     """Ore names written in the view next to a distance: [(key, metres or None)]. Nearest first."""
     words = own_panels(words)
     near, out = distances(words), {}
@@ -369,6 +369,8 @@ def read_names(words, ores):
             m = ds[0][1] if ds else None
             if k not in out or (m is not None and (out[k] is None or m < out[k])):
                 out[k] = m
+                if spots is not None:
+                    spots[k] = (x, y)
     return sorted(out.items(), key=lambda x: (x[1] is None, x[1] or 0))
 
 
@@ -789,12 +791,21 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                     s = s or read_signature(mid, sigs) or read_signature(extra, sigs)
                     if s:
                         marks.add(s["sig"], s, now)
-                    found = {}
+                    found, spots = {}, {}
                     local = here_ores(db, live.get("location") or [])
                     near_by = {k: v for k, v in names.items() if not local or k in local}
-                    for k, m in read_names(seen[:-len(mid)] if mid else seen, near_by) + read_names(mid, near_by) + read_names(extra, near_by):
-                        if k not in found or found[k] is None:
-                            found[k] = m
+                    parts_ = [mid, extra, seen[:-len(mid)] if mid else seen]
+                    for words_ in parts_:  # the middle of the view comes first
+                        here_ = {}
+                        for k, m in read_names(words_, near_by, here_):
+                            if k not in found or found[k] is None:
+                                found[k] = m
+                            spots.setdefault(k, here_.get(k))
+                    W_, H_ = img.size
+                    off = {k: ((p[0] - W_ / 2) ** 2 + (p[1] - H_ * .56) ** 2) ** .5 / H_ for k, p in spots.items() if p}
+                    if off:  # only the rock the ship points at
+                        nearest = min(off, key=off.get)
+                        found = {nearest: found[nearest]} if len(off) > 1 else found
                     for k, m in found.items():
                         was = labels.info.get(k)
                         if m is None:
@@ -806,7 +817,9 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                         labels.add(k, m, now)
                 clock([w[0] for w in seen])
                 live["read"] = {"n": len(seen), "some": [w[0][:18] for w in reversed(seen) if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4][:10], "size": f"{img.size[0]}x{img.size[1]}"}
-                live["contacts"] = [{"k": k, "m": m} for k, m, _ in sorted(labels.now(now), key=lambda x: (x[1] is None, x[1] or 0))][:6]
+                fresh_ = labels.now(now)
+                newest = max((x[2] for x in fresh_), default=0)
+                live["contacts"] = [{"k": k, "m": m} for k, m, at in sorted(fresh_, key=lambda x: -x[2]) if newest - at < 4][:1]
                 for _, v, last in marks.now(now):
                     if last == now and ((live.get("signal") or {}).get("sig") != v["sig"] or now - live["signal"]["at"] > 60):
                         live["signal"] = {**v, "at": int(now)}
