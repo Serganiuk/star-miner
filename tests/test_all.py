@@ -76,6 +76,11 @@ W=lambda *a:[(t,x,y,len(t)*12,20) for x,y,t in a]
 assert eyes.read_panel(W((0,0,"MASS"),(200,0,"9,120"),(0,40,"RESISTANCE"),(200,40,"0%"),(0,80,"INSTABILITY"),(200,80,"0.00")),{}) is None  # scan still running
 assert eyes.read_panel(W((0,0,"MASS"),(0,40,"RESISTANCE"),(200,40,"30%")),{}) is None  # unsure: say nothing
 assert eyes.read_signature(W((0,0,"12,001")),[("a",4000,8)]) is None
+GN={k:[x["n"] for x in d["gear"][k]] for k in("lasers","modules")}
+assert eyes.read_loadout(W((0,0,"HELIX I"),(0,40,"SURGE"),(0,80,"FOCUS III"),(0,120,"SPEED 210")),GN)=={"lasers":["Helix I"],"modules":["Focus III","Surge"]}
+RN={"lasers":["Helix I","Helix II","Hofstede-S1"],"modules":["Focus","Focus II","Focus III","Rieger","Rieger-C2","Rieger-C3","Surge","XTR"]}
+assert eyes.read_loadout(W((0,0,"HOFSTEDE-S1"),(0,40,"RIEGER-C3"),(0,80,"FOCUS II")),RN)=={"lasers":["Hofstede-S1"],"modules":["Focus II","Rieger-C3"]}
+assert eyes.read_loadout(W((0,0,"MASS 9,120"),(0,40,"OPTIMAL")),RN) is None
 print("screen reader OK")
 
 import threading,urllib.request,urllib.error

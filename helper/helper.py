@@ -22,7 +22,7 @@ OPTIONS = (
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 live = {"helper": 1, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
-        "signal": None, "rock": None, "eyes": "starting",
+        "signal": None, "rock": None, "loadout": None, "eyes": "starting",
         "show": {k: True for k in KEYS}, "lang": None}
 
 
@@ -231,7 +231,7 @@ def set_option(cfg, key, value):
     live["show"] = {**live["show"], key: bool(value)}
     cfg["show"] = live["show"]
     if key == "eyes" and not value:
-        live.update(signal=None, rock=None)
+        live.update(signal=None, rock=None, loadout=None)
     save(cfg)
 
 

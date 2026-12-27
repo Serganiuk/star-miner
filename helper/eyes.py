@@ -106,6 +106,32 @@ def read_signature(words, sigs):
     return best[0] if best else None
 
 
+def read_loadout(words, gear):
+    """Laser and module names written on the mining screen. gear: {'lasers': [...], 'modules': [...]}"""
+    norm = lambda s: re.sub(r"[^a-z0-9 ]", " ", s.lower()).split()
+    toks = [norm(" ".join(w[0] for w in row)) for row in rows(words)]
+    names = sorted(((k, n, norm(n)) for k in ("lasers", "modules") for n in gear.get(k) or []), key=lambda x: -len("".join(x[2])))
+    out = {"lasers": [], "modules": []}
+    for row in toks:
+        i = 0
+        while i < len(row):
+            best = (0, 0, None)  # closest spelling wins, so 'Helix I' is never taken for 'Helix II'
+            for k, n, t in names:
+                full = "".join(t)
+                if len(row) < i + len(t) or len(full) < 3:
+                    continue
+                r = difflib.SequenceMatcher(None, "".join(row[i:i + len(t)]), full).ratio()
+                if r >= (0.9 if len(full) > 5 else 1) and (r, len(full)) > best[:2]:
+                    best = (r, len(full), (k, n, len(t)))
+            hit = best[2]
+            if hit:
+                out[hit[0]].append(hit[1]); i += hit[2]
+            else:
+                i += 1
+    out["modules"] = sorted(out["modules"][:3]); out["lasers"] = sorted(set(out["lasers"]))
+    return out if out["modules"] or out["lasers"] else None
+
+
 class Steady:
     """Lets a value through only after it was read the same way twice."""
     def __init__(self):
@@ -141,9 +167,11 @@ def crop_words(ocr, img, box, scale):
     return [(t, x / scale + box[0], y / scale + box[1], w / scale, h / scale) for t, x, y, w, h in ocr(part)]
 
 
-def look(img, ocr, names, sigs):
+def look(img, ocr, names, sigs, seen=None):
     W, H = img.size
     words = crop_words(ocr, img, (0, 0, W, H), 1.5)
+    if seen is not None:
+        seen[:] = words
     found = label_boxes(words)
     if len(found) >= 2:  # the panel is on screen: read it again, enlarged
         x0, y0 = min(w[1] for w in found), min(w[2] for w in found)
@@ -191,7 +219,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False):
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
         grab = game_picture
-    sig, rock, db, db_at = Steady(), Steady(), {}, 0
+    sig, rock, fit, db, db_at = Steady(), Steady(), Steady(), {}, 0
     while True:
         try:
             if not (live.get("show") or {}).get("eyes", True):
@@ -209,7 +237,13 @@ def watch(live, get_db, grab=None, ocr=None, once=False):
                 live["eyes"] = "game not in front"
             else:
                 names, sigs = known(db, live.get("location") or [])
-                r, s = look(img, ocr, names, sigs)
+                seen = []
+                r, s = look(img, ocr, names, sigs, seen)
+                if live.get("mining") or r:  # these names only mean something on the mining screen
+                    gear = {k: [x["n"] for x in (db.get("gear") or {}).get(k) or []] for k in ("lasers", "modules")}
+                    new = fit.put(read_loadout(seen, gear))
+                    if new:
+                        live["loadout"] = {**new, "at": int(time.time())}
                 live["eyes"] = "ok"
                 new = rock.put(r)
                 if new:
