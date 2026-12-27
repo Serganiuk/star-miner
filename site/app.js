@@ -67,7 +67,7 @@ function rockResults() {
     return rows.length ? `<ul class="list">${rows.map(h => { const r = pool[h.i]; return `<li><button class="row" data-act="ore" data-v="${esc(r.k)}"><span><b>${esc(r.n)}</b><br><span class="dim small">${h.count} × ${n0(r.sig)}</span></span><span class="end">${h.count} <span class="dim small">${t('stones')}</span></span></button></li>`; }).join('')}</ul>` : `<p>${t('nosig')}</p>`;
   }
   const list = db.mining.ores.filter(o => inMethod(o, S.method) && (!q || o.name.toLowerCase().includes(q))).map(o => [o, best(o.k)]).sort((a, b) => (b[1] ? b[1][1] : 0) - (a[1] ? a[1][1] : 0));
-  return list.length ? `<ul class="list">${list.map(([o, p]) => `<li><button class="row" data-act="ore" data-v="${esc(o.k)}"><span><b>${esc(o.name)}</b><br><span class="dim small">${esc([...new Set(o.methods.map(methodLabel))].join(', '))} · ${esc(o.systems.join(', '))}</span></span><span class="end num">${p ? `<b class="ore">${n0(p[1])}</b><br><span class="dim small">${P(o.k).raw.length ? t(P(o.k).ref.length ? 'refined' : 'raw') + ', ' : ''}${esc(term(p[0]).s)}</span>` : `<span class="dim small">${t('noprice')}</span>`}</span></button></li>`).join('')}</ul>` : `<p>${t('none')}</p>`;
+  return list.length ? `<ul class="list">${list.map(([o, p]) => `<li><button class="row" data-act="ore" data-v="${esc(o.k)}"><span><b>${esc(o.name)}</b><br><span class="dim small">${esc([[...new Set(o.methods.map(methodLabel))].join(', '), o.systems.join(', ')].filter(Boolean).join(' · '))}</span></span><span class="end num">${p ? `<b class="ore">${n0(p[1])}</b><br><span class="dim small">${P(o.k).raw.length ? t(P(o.k).ref.length ? 'refined' : 'raw') + ', ' : ''}${esc(term(p[0]).s)}</span>` : `<span class="dim small">${t('noprice')}</span>`}</span></button></li>`).join('')}</ul>` : `<p>${t('none')}</p>`;
 }
 function rocksWith(k) { return db.mining.rocks.map((r, i) => [r, i]).filter(([r]) => r.k === k || r.parts.some(p => p[0] === k)); }
 function placesFor(k) {
@@ -164,7 +164,7 @@ function outRefine() {
 const cTrip = () => `<div class="form">${inp('income', t('income'))}${inp('costs', t('costs'))}${inp('hours', t('hours'))}${inp('people', t('people'))}</div><div id="out">${outTrip()}</div>`;
 function outTrip() { const r = Calc.trip({ income: val(C.income), costs: val(C.costs), hours: val(C.hours), people: val(C.people) || 1 }); return facts([[t('net'), n0(r.net)], [t('perhour'), val(C.hours) ? n0(r.perHour) : '–'], [t('each'), n0(r.each)]]); }
 const modText = m => Object.entries(m || {}).map(([k, v]) => `${esc((MODS[k] || [k.replace(/_/g, ' ')])[lang === 'en' ? 1 : 0] || (MODS[k] || [k])[0])} ${v > 0 ? '+' : ''}${n1(v)}%`).join(' · ');
-const shop = s => `<h3>${t('buy')}</h3>${s.length ? s.slice(0, 8).map(x => `<p class="row" style="padding:4px 0;min-height:0"><span>${esc(x[0])}</span><b class="end num">${n0(x[2])}</b></p>`).join('') : `<p class="dim">${t('nobuy')}</p>`}`;
+const shop = s => `<h3>${t('buy')}</h3>${s.length ? s.slice(0, 8).map(x => `<p class="row" style="padding:4px 0;min-height:0"><span>${esc(x[0])} <span class="dim small">${esc(x[1])}</span></span><b class="end num">${n0(x[2])}</b></p>`).join('') : `<p class="dim">${t('nobuy')}</p>`}`;
 function vGear() {
   const g = S.gear; let body;
   if (g === 'ships') body = db.ships.map(s => `<div class="box"><h3>${esc(s.maker)} ${esc(s.name)}</h3>${facts([[t('crew'), s.crew], [t('orecap'), s.ore], [t('lasersN'), `${s.lasers} × S${s.size}`]])}${s.swap === false ? `<p class="dim small">${t('fixed')}: ${esc(s.fixed)}</p>` : ''}</div>`).join('');

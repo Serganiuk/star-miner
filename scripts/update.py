@@ -163,40 +163,58 @@ def build_mining(get):
     return {"ores": list(ores.values()), "rocks": rocks, "locations": sorted(locs, key=lambda x: (x["s"], x["n"] or "")), "version": version}
 
 
-def shops(it):
-    out = []
-    for p in (it.get("uex_prices") or {}).get("purchase") or []:
-        if num(p.get("price_buy"), 0) > 0:
-            sl = p.get("starmap_location") or {}
-            out.append([p.get("terminal_name"), sl.get("system") if isinstance(sl.get("system"), str) else "", round(num(p["price_buy"]))])
-    return sorted(out, key=lambda x: x[2])
+def effects(x):
+    """The source has used both {'resistance': -30} and [{'name': 'resistance', 'value': -30}]."""
+    m = x.get("modifier_map") or x.get("modifiers") or {}
+    if isinstance(m, list):
+        m = {e["name"]: e.get("value") for e in m}
+    return {k: num(v) for k, v in m.items() if num(v) not in (None, 0)}
+
+
+def item_name(n):
+    return re.sub(r"\s*(Mining Laser|Module)?\s*(\(\d+\))?$", "", n or "").strip()
+
+
+def shop_index(get):
+    """Shops by item id and by name, straight from UEX."""
+    terms = {t["id"]: t for t in uex("terminals", get)}
+    out = {}
+    for r in uex("items_prices_all", get):
+        if num(r.get("price_buy"), 0) > 0:
+            t = terms.get(r["id_terminal"]) or {}
+            row = [t.get("displayname") or r.get("terminal_name"), t.get("star_system_name") or "", round(num(r["price_buy"]))]
+            for key in {r.get("item_uuid"), item_name(r.get("item_name")).lower()} - {None, ""}:
+                out.setdefault(key, []).append(row)
+    return {k: sorted(v, key=lambda x: x[2]) for k, v in out.items()}
 
 
 def build_gear(get):
     lasers, mods, version = {}, {}, None
+    index = shop_index(get)
+    shops = lambda it: index.get(it.get("uuid")) or index.get(item_name(it["name"]).lower()) or []
     for it in wiki_all("items", get, **{"filter[type]": "WeaponMining", "page[size]": 25}):
         ml, cls = it.get("mining_laser") or {}, it.get("class_name") or ""
         version = version or it.get("version")
         pw = ml.get("laser_power") or {}
         if not pw.get("max") or re.search(r"test|mpuv|template", cls, re.I):
             continue
-        name = re.sub(r"\s*(Mining Laser)?\s*(\(\d+\))?$", "", it["name"])
+        name = item_name(it["name"])
         if "_" in name:  # no proper name in the source yet
             name = "Hyūn" if "hyun" in name.lower() else name.replace("_", " ")
         lasers.setdefault(name, {"n": name, "size": it.get("size"), "min": pw.get("min"), "max": pw["max"], "ext": ml.get("extraction_throughput"),
                                  "opt": ml.get("optimal_range"), "rng": ml.get("maximum_range"), "slots": ml.get("module_slots") or 0,
-                                 "mod": ml.get("modifiers") or {}, "shops": shops(it)})
+                                 "mod": effects(ml), "shops": shops(it)})
     for kind, flt in (("module", {"filter[type]": "MiningModifier"}), ("gadget", {"filter[classification]": "Mining.Gadget"})):
         for it in wiki_all("items", get, **flt, **{"page[size]": 25}):
             mm = it.get("mining_modifier") or {}
-            if not mm or not (mm.get("modifier_map") or mm.get("power_modifier")) or re.search(r"test|template", it.get("class_name") or "", re.I):
+            if not (effects(mm) or mm.get("power_modifier")) or re.search(r"test|template", it.get("class_name") or "", re.I):
                 continue
-            name = re.sub(r"\s*Module$", "", it["name"])
+            name = item_name(it["name"])
             is_gadget = "Gadget" in (it.get("classification") or "") or mm.get("item_type") == "Gadget"
             mods.setdefault(("gadget" if is_gadget else "module", name),
                             {"n": name, "active": mm.get("type") == "Active", "uses": mm.get("charges"), "sec": mm.get("duration"),
-                             "power": mm.get("power_modifier") or 0, "mod": mm.get("modifier_map") or {}, "shops": shops(it)})
-    if len(lasers) < 6 or len(mods) < 10:
+                             "power": mm.get("power_modifier") or 0, "mod": effects(mm), "shops": shops(it)})
+    if len(lasers) < 6 or len(mods) < 10 or not any(l["mod"].get("resistance") for l in lasers.values()):
         raise RuntimeError("Wiki returned too little equipment")
     return {"lasers": sorted(lasers.values(), key=lambda x: (x["size"] or 0, x["n"])),
             "modules": sorted((v for (k, _), v in mods.items() if k == "module"), key=lambda x: x["n"]),

@@ -18,6 +18,7 @@ def fake(url):
         if r=="commodities_raw_prices_all": return ok([dict(id_commodity=i*2+2,id_terminal=t,price_sell=o[6]*.4+t,date_modified=T-t*86400*9) for i,o in enumerate(ORES) if "(" in o[0] for t in range(1,9)])
         if r=="commodities_prices_all": return ok([dict(id_commodity=i*2+(1 if "(" in o[0] else 2),id_terminal=t,price_sell=o[6]+t*11,scu_sell=5,date_modified=T-t*86400*4) for i,o in enumerate(ORES) for t in range(5,30)])
         if r=="refineries_yields": return ok([dict(id_commodity=i*2+2,id_terminal=t,value=t-4) for i,o in enumerate(ORES) if "(" in o[0] for t in range(1,9)])
+        if r=="items_prices_all": return ok([dict(item_name=n,item_uuid=None,id_terminal=t,price_buy=p,terminal_name="x") for n,t,p in [("Helix I Mining Laser",3,58000),("Helix I Mining Laser",4,50000),("Surge Module",3,4000),("Sabir",3,13815)]])
         if r=="refineries_methods": return ok([dict(name="Dinyx Solventation",rating_yield=3,rating_cost=1,rating_speed=1)])
         if r=="game_versions": return ok(dict(live="5.0.0"))
     if "/commodities?" in url:
@@ -30,7 +31,7 @@ def fake(url):
     meta=dict(last_page=1)
     if "WeaponMining" in url:
         L=[("Arbor MH1 Mining Laser",1,117,2340,1,dict(resistance=25,laser_instability=-35,optimal_charge_window_size=40)),("Pitman Mining Laser",1,300,3150,2,dict(resistance=25,laser_instability=35)),("Helix I Mining Laser",1,630,3150,2,dict(resistance=-30,optimal_charge_window_size=-40)),("Arbor MH2 Mining Laser",2,145,2900,2,dict(resistance=25,laser_instability=-35)),("Helix II Mining Laser",2,1232.5,4930,3,dict(resistance=-30,optimal_charge_window_size=-40)),("Hofstede-S2 Mining Laser",2,406,4060,2,dict(resistance=-30,laser_instability=10)),("Arbor MHV Mining Laser",0,.16,.8,None,dict(laser_instability=-40))]
-        return dict(data=[dict(name=n,class_name=n,size=s,version="4.10.3-LIVE",mining_laser=dict(laser_power=dict(min=a,max=b),module_slots=k,modifiers=m,optimal_range=60,maximum_range=180,extraction_throughput=1850),uex_prices=sh) for n,s,a,b,k,m in L]+[dict(name="Arbor MH1 Mining Laser",class_name="X_Test_Active_1",mining_laser=dict(laser_power=dict(max=9)))],meta=meta)
+        return dict(data=[dict(name=n,class_name=n,size=s,version="4.10.3-LIVE",mining_laser=dict(laser_power=dict(min=a,max=b),module_slots=k,modifiers=[dict(name=a,display_name=a,value=b) for a,b in m.items()] if "Helix" in n else m,optimal_range=60,maximum_range=180,extraction_throughput=1850),uex_prices=sh) for n,s,a,b,k,m in L]+[dict(name="Arbor MH1 Mining Laser",class_name="X_Test_Active_1",mining_laser=dict(laser_power=dict(max=9)))],meta=meta)
     if "MiningModifier" in url:
         return dict(data=[dict(name=n+" Module",class_name=n,mining_modifier=dict(type=t,item_type="Module",charges=5,duration=60,power_modifier=p,modifier_map=m),uex_prices=sh) for n,t,p,m in [("Brandt","Active",.35,dict(resistance=15.5)),("Surge","Active",.5,dict(resistance=-15,laser_instability=10)),("Deluge","Passive",None,dict(resistance=-15.5)),("Focus III","Passive",-.05,dict(optimal_charge_window_size=40))]+[(f"Mod{i}","Passive",-.02*i,dict(inert_materials=i)) for i in range(22)]],meta=meta)
     if "Mining.Gadget" in url:

@@ -7,8 +7,10 @@ get=lambda u:fake(unquote(u))
 out=sys.argv[1]; assert update.main(get,out)==0
 d=json.load(open(out)); p=d["prices"]["prices"]
 assert p["agricium"]["raw"] and p["agricium"]["ref"] and p["agricium"]["yield"]; assert p["hadanite"]["ref"] and not p["hadanite"]["raw"]
-assert "7" not in d["prices"]["terminals"] and len(d["gear"]["lasers"])==7 and len(d["gear"]["modules"])==26 and len(d["gear"]["gadgets"])==2
+assert "7" not in d["prices"]["terminals"] and len(d["gear"]["lasers"])==7 and len(d["gear"]["modules"])==25 and len(d["gear"]["gadgets"])==2
 assert len(d["mining"]["locations"])==45 and len(d["mining"]["rocks"])==24
+G={x["n"]:x for k in("lasers","modules","gadgets") for x in d["gear"][k]}
+assert G["Helix I"]["mod"]["resistance"]==-30 and [s[2] for s in G["Helix I"]["shops"]]==[50000,58000] and G["Surge"]["shops"] and G["Sabir"]["shops"]
 def broken(u):
     if "star-citizen.wiki" in u: raise OSError("down")
     return get(u)
