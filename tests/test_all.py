@@ -150,6 +150,16 @@ D2=json.load(open(R+"/site/data/db.json"));Q={"location":["Nyx"]};it=iter([v]*5)
 try: eyes.watch(Q,lambda:D2,grab,ocr)
 except Stop: pass
 assert sorted(c["k"] for c in Q["contacts"])==["lindinium","torite"] and all(15000<c["m"]<16000 for c in Q["contacts"]),Q
+# the real mining screen (3440x1440): the laser table repeats RESISTANCE, the cargo list repeats ore names, stars are dots
+HUD=W((1080,1160,"FRACTURE"),(1190,1160,"PWR"),(1260,1160,"119"),(1080,1185,"RESISTANCE"),(1260,1185,"70"),(1080,1210,"INSTABILITY"),(1260,1210,"100"),(2090,1070,"CARGO"),(2085,1140,"13.58"),(2150,1140,"SCU"),(2200,1140,"BEXALITE"),(2320,1140,"(RAW)"),(2400,1140,"382"),(2085,1170,"0.93"),(2150,1170,"SCU"),(2200,1170,"IRON"),(2280,1170,"(ORE)"))
+AIM=W((1610,880,"LINDINIUM"),(1730,880,"(ORE)"),(1660,905,"135.2m"),(1640,560,"FRACTURE"),(1750,560,"MODE"))
+RB={**RO,"bexalite":"Bexalite"}
+assert eyes.read_names(HUD+AIM,RB)==[("lindinium",135.2)],eyes.read_names(HUD+AIM,RB)
+assert eyes.read_names(W((1610,880,"LINDINIUM(ORE)")),RB)==[("lindinium",None)] and not eyes.label_boxes(eyes.own_panels(HUD))
+SC=W((2130,1160,"MASS"),(2290,1160,"15835"),(2130,1185,"RESISTANCE"),(2290,1185,"45%"),(2130,1210,"INSTABILITY"),(2290,1210,"312.50"),(2130,1240,"31.4%"),(2210,1240,"LINDINIUM"))
+SC=[(w,x,y-450,a,b) for w,x,y,a,b in SC]+[("-",2270,718,5,5)]
+r=eyes.read_panel(HUD+SC,RB);assert (r["mass"],r["res"],r["inst"],r["parts"])==(15835,45,312.5,[{"k":"lindinium","pct":31.4}]),r
+assert eyes.read_loadout(W((0,0,"RIEGER-C3"),(140,0,"MODULE"),(0,40,"FOCUS"),(80,40,"III"),(130,40,"MODULE"),(0,80,"HELIX"),(80,80,"I"),(100,80,"MINING"),(200,80,"LASER"),(0,120,"FOCUS")),{k:[x["n"] for x in D2["gear"][k]] for k in("lasers","modules")})=={"lasers":["Helix I"],"modules":["Focus III","Rieger-C3"]}
 print("ore names on screen OK")
 
 import updater,hashlib,http.server,functools

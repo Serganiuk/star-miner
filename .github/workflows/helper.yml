@@ -25,7 +25,7 @@ jobs:
           git clone --depth 1 https://github.com/cig-oss/sc-stardeck-plugin.git cig
           P=cig/crates/sc-telemetry-proto/proto
           mkdir -p dist/StarMiner/app
-          cp helper/*.py dist/StarMiner/app/ && cp -r site dist/StarMiner/app/site && cp LICENSE dist/StarMiner/app/
+          cp helper/*.py helper/star-miner.ico dist/StarMiner/app/ && cp -r site dist/StarMiner/app/site && cp LICENSE dist/StarMiner/app/
           python -m grpc_tools.protoc -I "$P" --include_imports --descriptor_set_out=dist/StarMiner/app/telemetry.binpb $(find "$P" -name '*.proto')
           { cat NOTICE.md; echo; for f in cig/LICENSE cig/NOTICE cig/THIRD_PARTY_NOTICES.txt cig/LICENSES/*; do [ -f "$f" ] && { echo "==== $f"; cat "$f"; echo; }; done; } > dist/StarMiner/app/NOTICES.txt
           echo "$GITHUB_RUN_NUMBER" > dist/StarMiner/app/build.txt
@@ -75,6 +75,10 @@ jobs:
           curl -sf http://127.0.0.1:8787/ | grep -q art.js
           cmd //c "run\Star Miner.cmd"; sleep 8   # a second start must not make a second program
           test "$(netstat -ano | grep -c "0.0.0.0:8787 .*LISTENING")" = 1
+          L="$(cygpath -u "$USERPROFILE")/Desktop/Star Miner.lnk"; ls -la "$L"   # the shortcut on the desktop is there and starts the program
+          taskkill //F //IM pythonw.exe; sleep 2
+          powershell -NoProfile -Command "\$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')); \$s.TargetPath; \$s.Arguments; \$s.IconLocation; Invoke-Item (Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')"; sleep 12
+          curl -sf http://127.0.0.1:8787/live >/dev/null && echo "started from the shortcut"
           curl -sf http://127.0.0.1:8787/data/db.json | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['mining']['ores'])>20; print(len(d['mining']['ores']),'ores')"
           pip install -q pillow
           python - <<'PY'

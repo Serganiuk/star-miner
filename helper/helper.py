@@ -312,7 +312,10 @@ def window(cfg, address):
     head = tk.Frame(left, bg=BG); head.pack(anchor="w")
     try:
         logo = tk.PhotoImage(file=os.path.join(HERE, "site", "icon-192.png")); small = logo.subsample(4)
-        root.iconphoto(True, logo); root.logo = (logo, small)  # keep them alive
+        root.iconphoto(True, logo)
+        if os.name == "nt":
+            root.iconbitmap(default=os.path.join(HERE, "star-miner.ico"))
+        root.logo = (logo, small)  # keep them alive
         tk.Label(head, image=small, bg=BG).pack(side="left", padx=(0, 10))
     except tk.TclError:
         pass
@@ -427,6 +430,7 @@ def trouble(text):
 def main():
     if os.name == "nt":
         import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Serganiuk.StarMiner")  # its own icon on the taskbar
         ctypes.windll.shcore.SetProcessDpiAwareness(2)  # before any window: true pixels on scaled 2K and 4K screens
     if "--selftest" in sys.argv:
         import grpc, qrcode, tkinter  # noqa: F401 - must be in the package
@@ -444,6 +448,12 @@ def main():
     live["show"] = {k: bool(saved.get(k, True)) for k in KEYS}
     live["lang"] = cfg.get("lang") if cfg.get("lang") in ("uk", "en") else None
     live["fits"] = cfg.get("fits") if isinstance(cfg.get("fits"), dict) else {}
+    if os.name == "nt":
+        try:
+            import shortcut
+            cfg["shortcut"] = shortcut.place(HERE, cfg.get("shortcut"))
+        except Exception:
+            pass  # only a convenience
     save(cfg)
     Web.key = cfg["key"]
     with open(os.path.join(HERE, "site_url.txt"), encoding="utf-8") as f:

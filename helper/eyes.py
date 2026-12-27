@@ -35,6 +35,25 @@ def like(a, b, cut=0.78):
     return bool(a) and difflib.SequenceMatcher(None, a, b).ratio() >= cut
 
 
+def own_panels(words):
+    """The same words without the ship's own panels: the laser table (it also says RESISTANCE and INSTABILITY)
+    and the cargo list (it is full of ore names)."""
+    drop = set()
+    for w in words:
+        t, h = w[0], w[4]
+        if like(t, "fracture", .8) or like(t, "overch", .8) or like(t, "shatter", .8):
+            # the label column of the laser table: everything left-aligned with it, and the numbers beside it
+            if any(like(o[0], "mode") and abs(o[2] - w[2]) < h and 0 < o[1] - w[1] < 14 * h for o in words):
+                continue  # FRACTURE MODE in the middle of the view
+            drop |= {i for i, o in enumerate(words) if -4 * h < o[1] - w[1] < 17 * h and abs(o[2] - w[2]) < 14 * h}
+        elif like(t, "cargo", .8):
+            drop |= {i for i, o in enumerate(words) if -5 * h < o[1] - w[1] < 26 * h and -h < o[2] - w[2] < 30 * h}
+        elif re.search(r"(?i)scu$", t):  # '13.58 SCU  BEXALITE (RAW)  382' also when the heading was not read
+            drop |= {i for i, o in enumerate(words) if abs(o[2] + o[4] / 2 - w[2] - h / 2) < .7 * max(h, o[4]) and 0 < o[1] - w[1] < 26 * h and not re.search(r"%$", o[0])
+                     and not any(re.search(r"%$", p[0]) and abs(p[2] - w[2]) < h and abs(p[1] - w[1]) < 30 * h for p in words)}
+    return [w for i, w in enumerate(words) if i not in drop]
+
+
 def label_boxes(words):
     return [w for w in words if any(like(w[0], v) for v in LABELS.values())]
 
@@ -43,7 +62,7 @@ def right_of(row, i):
     """numbers next to the word i, joining '12 540'"""
     out, reach = [], row[i][1] + row[i][3]
     for w in row[i + 1:]:
-        if w[1] - reach > 14 * w[4]:
+        if w[1] - reach > 14 * max(w[4], row[i][4]):  # a star between the label and the number is only a dot
             break
         out.append(w); reach = w[1] + w[3]
     return out
@@ -51,7 +70,7 @@ def right_of(row, i):
 
 def read_panel(words, ores):
     """ores: {key: name}. Returns the rock, or None unless mass and resistance were both read."""
-    rs, got, parts, used = rows(words), {}, {}, set()
+    rs, got, parts, used = rows(own_panels(words)), {}, {}, set()
     for ri, row in enumerate(rs):
         for i, w in enumerate(row):
             for key, lab in LABELS.items():
@@ -113,6 +132,8 @@ def read_loadout(words, gear):
     toks = [norm(" ".join(w[0] for w in row)) for row in rows(words)]
     names = sorted(((k, n, norm(n)) for k in ("lasers", "modules") for n in gear.get(k) or []), key=lambda x: -len("".join(x[2])))
     out = {"lasers": [], "modules": []}
+    if any("moduie" in row for row in toks):  # the game writes RIEGER-C3 MODULE, HELIX I MINING LASER: other lines are noise
+        toks = [row for row in toks if {"moduie", "iaser", "mining"} & set(row)]
     for row in toks:
         i = 0
         while i < len(row):
@@ -149,12 +170,14 @@ def distances(words):
 
 def read_names(words, ores):
     """Ore names written in the view next to a distance: [(key, metres or None)]. Nearest first."""
+    words = own_panels(words)
     near, out = distances(words), {}
     same = lambda s: re.sub(r"[^a-z]", "", re.sub(r"[l1|]", "i", s.lower()))
     names = {k: same(v) for k, v in ores.items()}
     for row in rows(words):
         for w in row:
-            t = same(w[0])
+            tag = re.search(r"(?i)[\W_]*[(\[{]?(ore|raw|0re)[)\]}\W]*$", w[0]) if len(w[0]) > 5 else None  # 'LINDINIUM(ORE)' in one piece
+            t = same(w[0][:tag.start()] if tag else w[0])
             if len(t) < 3:
                 continue
             r, k = max(((difflib.SequenceMatcher(None, t, n).ratio(), k) for k, n in names.items()), default=(0, None))
@@ -162,7 +185,9 @@ def read_names(words, ores):
                 continue
             h, x, y = w[4], w[1] + w[3] / 2, w[2] + w[4] / 2
             ds = sorted((abs(d[2] - y) * 2 + abs(d[1] - x), d[0]) for d in near if abs(d[2] - y) < 4 * h and abs(d[1] - x) < 12 * h)
-            if not ds and (len(t) < 6 or len(row) > 3):
+            by = [o for o in row if o is not w and w[1] - o[1] - o[3] < 4 * h and o[1] - w[1] - w[3] < 4 * h]
+            tag = tag or any(o[1] > w[1] and re.fullmatch(r"(?i)\W*(ore|raw|0re)\W*", o[0]) for o in by)
+            if not ds and not tag and (len(t) < 6 or len(by) > 1):
                 continue  # a short word, or one inside a sentence such as the chat
             m = ds[0][1] if ds else None
             if k not in out or (m is not None and (out[k] is None or m < out[k])):
@@ -225,23 +250,42 @@ def plain(img):
     return ImageOps.invert(ImageOps.autocontrast(ImageChops.lighter(ImageChops.lighter(r, g), b), cutoff=(35, 1)))
 
 
-def piece(img, ocr, n):
-    """One enlarged quarter of the picture; the quarters take turns, so small labels are read too.
-    Every second round the picture is turned into dark letters on white, which suits thin glowing text."""
-    if n // 4 % 2:
-        img = plain(img)
+def pink(img):
+    """Ore labels are pink letters over a bright rock: keep what is redder than green, as dark on white."""
+    from PIL import ImageChops, ImageOps
+    r, g, b = img.convert("RGB").split()
+    return ImageOps.invert(ImageOps.autocontrast(ImageChops.subtract(ImageChops.darker(r, b), g), cutoff=(60, .5)))
+
+
+def aim(img, ocr, n):
+    """The middle of the view, strongly enlarged: the name on the rock in front of the ship. Three ways in turn."""
     W, H = img.size
-    x, y = (0, .45)[n % 2], (0, .45)[n // 2 % 2]
-    return crop_words(ocr, img, (int(W * x), int(H * y), int(W * (x + .55)), int(H * (y + .55))), 2)
+    way = (lambda i: i, pink, plain)[n % 3]
+    half = min(W * .2, H * .36)
+    x0, y0, x1, y1 = (int(v) for v in (W / 2 - half, H * .3, W / 2 + half, H * .82))
+    part = way(img.crop((x0, y0, x1, y1)))
+    return [(t, x + x0, y + y0, w, h) for t, x, y, w, h in crop_words(ocr, part, (0, 0, *part.size), 3)]
+
+
+def tiles(img):
+    """Overlapping pieces, small enough to be enlarged well also on a very wide screen."""
+    W, H = img.size
+    nx = max(2, -(-W // 1000)); w, h = W / nx * 1.25, H * .55
+    return [tuple(int(v) for v in (x, y, x + w, y + h)) for y in (0, H * .45) for x in ((W - w) * i / (nx - 1) for i in range(nx))]
+
+
+def piece(img, ocr, n):
+    """One enlarged piece of the picture; the pieces take turns, so small labels are read too.
+    Every second round the picture is turned into dark letters on white, which suits thin glowing text."""
+    ts = tiles(img)
+    if n // len(ts) % 2:
+        img = plain(img)
+    return crop_words(ocr, img, ts[n % len(ts)], 2.5)
 
 
 def small_print(img, ocr):
     """The laser and module names are small: read the screen in enlarged, overlapping pieces."""
-    W, H, out = *img.size, []
-    for x in (0, .45):
-        for y in (0, .45):
-            out.append(crop_words(ocr, img, (int(W * x), int(H * y), int(W * (x + .55)), int(H * (y + .55))), 2))
-    return out
+    return [crop_words(ocr, img, b, 2.5) for b in tiles(img)]
 
 
 def look(img, ocr, names, sigs, seen=None):
@@ -249,7 +293,7 @@ def look(img, ocr, names, sigs, seen=None):
     words = crop_words(ocr, img, (0, 0, W, H), 1.5)
     if seen is not None:
         seen[:] = words
-    found = label_boxes(words)
+    found = label_boxes(own_panels(words))
     if len(found) >= 2:  # the panel is on screen: read it again, enlarged
         x0, y0 = min(w[1] for w in found), min(w[2] for w in found)
         h = max(w[4] for w in found)
@@ -320,7 +364,7 @@ def save_check(img, ocr, live, folder=None):
     last_check["jpg"] = b.getvalue()
     W, H = img.size
     text = [f"{img.size}", json.dumps({k: v for k, v in live.items() if k not in ("show", "site")}, ensure_ascii=False)]
-    for name, words in [("whole", crop_words(ocr, img, (0, 0, W, H), 1.5)), *((f"part {i}", w) for i, w in enumerate(small_print(img, ocr)))]:
+    for name, words in [*((f"aim {i}", aim(img, ocr, i)) for i in range(3)), ("whole", crop_words(ocr, img, (0, 0, W, H), 1.5)), *((f"part {i}", w) for i, w in enumerate(small_print(img, ocr)))]:
         text += [f"== {name}"] + [" | ".join(w[0] for w in row) + f"   @{int(row[0][1])},{int(row[0][2])}" for row in rows(words)]
     with open(os.path.join(folder, "StarMiner-check.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(text))
@@ -333,7 +377,7 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
         grab = game_picture
     rock, fit, db, db_at = Steady(), Steady(), {}, 0
     deep = front = turn = 0
-    labels, marks = Tally(), Tally(span=12)
+    labels, marks = Tally(span=20), Tally(span=12)
     while True:
         try:
             if not (live.get("show") or {}).get("eyes", True):
@@ -367,7 +411,9 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                     if time.time() >= deep:  # every 5 seconds, at once when mining mode starts
                         deep = time.time() + 5
                         tries = [x for x in [got, *(read_loadout(w, gear) for w in small_print(img, ocr))] if x]
-                        got = max(tries, key=lambda x: (len(x["modules"]), len(x["lasers"])), default=None)
+                        slots = {x["n"]: x.get("slots") or 0 for x in (db.get("gear") or {}).get("lasers") or []}
+                        most = max((slots.get(l, 0) for x in tries for l in x["lasers"]), default=0) or 3  # more modules than the laser holds: misread
+                        got = max([x for x in tries if len(x["modules"]) <= most], key=lambda x: (len(x["modules"]), len(x["lasers"])), default=None)
                         if got:
                             deep = min(deep, time.time() + (0 if got != fit.last else 5))
                     if got and (fit.last is None or len(got["modules"]) >= len(fit.last["modules"]) or got == fit.last):
@@ -387,18 +433,19 @@ def watch(live, get_db, grab=None, ocr=None, once=False, remember=lambda fit: No
                 if new:
                     live["rock"] = {**new, "at": int(time.time())}
                 now = time.time()
-                live["read"] = {"n": len(seen), "some": [w[0][:18] for w in seen if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4][:10], "size": f"{img.size[0]}x{img.size[1]}"}
                 if not r:
-                    extra = piece(img, ocr, turn); turn += 1
+                    extra, mid = piece(img, ocr, turn), aim(img, ocr, turn); turn += 1
+                    seen += mid  # so that the iPad shows what was read there
                     s = s or read_signature(extra, sigs)
                     if s:
                         marks.add(s["sig"], s, now)
                     found = {}
-                    for k, m in read_names(seen, names) + read_names(extra, names):
+                    for k, m in read_names(seen[:-len(mid)] if mid else seen, names) + read_names(mid, names) + read_names(extra, names):
                         if k not in found or found[k] is None:
                             found[k] = m
                     for k, m in found.items():
                         labels.add(k, m, now)
+                live["read"] = {"n": len(seen), "some": [w[0][:18] for w in reversed(seen) if len(re.sub(r"[^A-Za-z]", "", w[0])) >= 4][:10], "size": f"{img.size[0]}x{img.size[1]}"}
                 live["contacts"] = [{"k": k, "m": m} for k, m, _ in sorted(labels.now(now), key=lambda x: (x[1] is None, x[1] or 0))][:6]
                 for _, v, last in marks.now(now):
                     if last == now and ((live.get("signal") or {}).get("sig") != v["sig"] or now - live["signal"]["at"] > 60):

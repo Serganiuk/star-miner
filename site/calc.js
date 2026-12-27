@@ -23,7 +23,7 @@
     for (const m of mods) { p *= 1 + (m.power || 0); e *= 1 + (m.ext || 0); }
     for (const k of KEYS) { const x = [laser, ...mods, gadget].filter(Boolean).reduce((a, i) => a * M(i.mod, k), 1); eff[k] = (x - 1) * 100; }
     const max = laser.max * p * heads, left = r => 1 - Math.min(Math.max(r * (1 + eff.resistance / 100), 0), 0.99);
-    return { min: laser.min * p, max, ext: (laser.ext || 0) * e * heads, eff, mass: [0, 0.25, 0.5].map(r => max * left(r) / 0.2) };
+    return { min: laser.min * p, max, ext: (laser.ext || 0) * e * heads, eff, mass: [0, 0.25, 0.5, 0.75].map(r => max * left(r) / 0.2) };
   }
   function combos(list, n) {
     const out = [[]];
