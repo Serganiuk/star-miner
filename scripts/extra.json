@@ -1,0 +1,30 @@
+{
+  "about": "Places the Star Citizen Wiki API does not have yet, collected by hand from several player databases on 29 December 2026 (scmdb.net, scminer.rocks, thefriendlyfiredepartment.org, citizen-starter-guide.com, codiga.fr). A place is used only while the API lacks it. rocks: [ore, share %].",
+  "signatures": {"agricium": 3885, "aluminum": 4285, "aphorite~FPS Mining": 3000, "aslarite": 3840, "beradom~Vehicle Mining": 4000, "beryl": 3540, "bexalite": 3600, "borase": 3570, "copper": 4240, "corundum": 4225, "dolivine~FPS Mining": 3000, "feynmaline~Vehicle Mining": 4000, "glacosite~Vehicle Mining": 4000, "gold": 3585, "hadanite~FPS Mining": 3000, "hephaestanite": 4180, "ice": 4300, "iron": 4270, "janalite~FPS Mining": 3000, "laranite": 3825, "lindinium": 3400, "ouratite": 3370, "quantainium": 3170, "quartz": 4210, "riccite": 3385, "savrilium": 3200, "silicon": 4255, "stileron": 3185, "taranite": 3555, "tin": 4195, "titanium": 3855, "torite": 3900, "tungsten": 3870},
+  "steps": {"saldynium": [301, 575, 674, 757, 861, 938, 955, 1000]},
+  "places": [
+    {"n": "Hathor Caves", "s": "Stanton", "t": "Cave", "p": "Aberdeen, Daymar", "unless": "jaclium",
+     "note": {"uk": "Печери на Aberdeen і Daymar. Відкриваються після місії Align and Mine: лазер із орбіти пробиває вхід.", "en": "Caves on Aberdeen and Daymar. They open after the Align and Mine mission: the orbital laser drills the entrance."},
+     "g": [{"m": "FPS Mining", "r": [["aphorite", 30.2], ["jaclium", 19.5], ["dolivine", 18.3], ["saldynium", 15.8], ["carinite", 11.6], ["hadanite", 3.2], ["janalite", 1.1], ["carinite (pure)", 0.5]]},
+           {"m": "Vehicle Mining", "r": [["carinite", 100]]}]},
+    {"n": "Breaker Stations Interior", "s": "Nyx", "t": "Event", "p": "Glaciem Ring, Keeger Belt",
+     "note": {"uk": "Усередині станцій Rock Breaker. Відсотки приблизні: одні джерела пишуть 75 і 25, інші 50 і 50.", "en": "Inside the Rock Breaker stations. Shares are approximate: some sources say 75 and 25, others 50 and 50."},
+     "g": [{"m": "FPS Mining", "r": [["aphorite", 75], ["sadaryx", 25]]}]},
+    {"n": "Breaker Stations Large Geode", "s": "Nyx", "t": "Event", "p": "Glaciem Ring, Keeger Belt",
+     "note": {"uk": "Велика жеода, яку розколює лазер станції Rock Breaker. Більшість джерел пише лише Savrilium, одне додає Torite.", "en": "The large geode cracked by the Rock Breaker station laser. Most sources list only Savrilium, one adds Torite."},
+     "g": [{"m": "Ship Mining", "r": [["savrilium", 100]]}]},
+    {"n": "Nyx I", "s": "Nyx", "t": "Planet", "p": "Nyx",
+     "note": {"uk": "Тут руда залежить від ґрунту, тому відсотки вказані окремо для кожного ґрунту. Дані гравців, ще уточнюються.", "en": "Here the ore depends on the ground, so the shares are given for each ground type. Player data, still being refined."},
+     "g": [{"m": "Ship Mining", "z": {"uk": "Вапняк (найбільше на планеті)", "en": "Limestone (most of the planet)"}, "r": [["aslarite", 100]]},
+           {"m": "Ship Mining", "z": {"uk": "Ліс і болото", "en": "Forest and swamp"}, "r": [["tin", 83.6], ["savrilium", 16.4]]},
+           {"m": "Ship Mining", "z": {"uk": "Прерія", "en": "Prairie"}, "r": [["agricium", 33.7], ["laranite", 33.7], ["titanium", 32.6]]},
+           {"m": "Ship Mining", "z": {"uk": "Гори, граніт I", "en": "Mountains, granite I"}, "r": [["hephaestanite", 44], ["torite", 23.1], ["gold", 17.2], ["bexalite", 15.8]]},
+           {"m": "Ship Mining", "z": {"uk": "Гори, граніт II", "en": "Mountains, granite II"}, "r": [["quartz", 49], ["gold", 26.6], ["bexalite", 24.4]]},
+           {"m": "Ship Mining", "z": {"uk": "Пустеля і пляж", "en": "Desert and beach"}, "r": [["copper", 50.7], ["aluminum", 49.3]]},
+           {"m": "Ship Mining", "z": {"uk": "Розсипи каміння", "en": "Loose rock"}, "r": [["beryl", 100]]},
+           {"m": "Vehicle Mining", "z": {"uk": "Розсипи каміння", "en": "Loose rock"}, "r": [["feynmaline", 50], ["glacosite", 50]]},
+           {"m": "FPS Mining", "z": {"uk": "Розсипи каміння", "en": "Loose rock"}, "r": [["aphorite", 100]]},
+           {"m": "FPS Mining", "z": {"uk": "Трава", "en": "Grass"}, "r": [["dolivine", 100]]},
+           {"m": "FPS Mining", "z": {"uk": "Стояча вода, мокрий берег", "en": "Still water, wet coast"}, "r": [["sadaryx", 100]]}]}
+  ]
+}

@@ -119,8 +119,30 @@ def build_prices(get):
     return {"terminals": terms, "prices": prices, "methods": methods}
 
 
-def build_mining(get):
-    ores, loc_ids = {}, {}
+def signatures(get, old, ores, places):
+    """Signatures stand only on the pages of places, and some of those pages fail at times. What cannot be read keeps its last known number."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra.json"), encoding="utf-8") as f:
+        known = {tuple(k.split("~")) if "~" in k else (k, "Ship Mining"): v for k, v in json.load(f)["signatures"].items()}
+    known.update({(r["k"], r["m"]): r["sig"] for r in old.get("rocks") or [] if r.get("sig")})
+    version, fresh, tried = None, {}, 0
+    for uid in places:
+        if tried >= 40 or (version and set(known) <= set(fresh)):
+            break
+        tried += 1
+        try:
+            d = get(f"{WIKI}locations/{uid}?include=resources")["data"]
+        except (urllib.error.HTTPError, KeyError):
+            continue
+        version = version or d.get("version")
+        for g in d.get("resources") or []:
+            for r in g.get("resources") or []:
+                if g.get("resource_kind") == "mineable" and r.get("signature"):
+                    fresh[base(r.get("name")), g.get("mining_type")] = r["signature"]
+    return {**known, **fresh}, version or old.get("version")
+
+
+def build_mining(get, old=None):
+    ores, loc_ids, uids = {}, {}, []
     for c in wiki_all("commodities", get, **{"filter[kind]": "mineable", "page[size]": 20}):
         k = base(c["name"])
         if not k:
@@ -130,41 +152,85 @@ def build_mining(get):
              "systems": [s.replace(" System", "") for s in c.get("systems") or []]}
         if k not in ores or len(o["methods"]) > len(ores[k]["methods"]):
             ores[k] = o
+        if c.get("locations"):
+            uids.append(c["uuid"])
         for l in c.get("locations") or []:
             loc_ids[l["uuid"]] = l
     if len(ores) < 15 or len(loc_ids) < 30:
         raise RuntimeError("Wiki returned too few ores")
-    rocks, index, locs, version = [], {}, [], None
-    for uid, l in loc_ids.items():
-        d = get(f"{WIKI}locations/{uid}?include=resources")["data"]
-        version = version or d.get("version")
-        groups = []
-        for g in d.get("resources") or []:
-            if g.get("resource_kind") != "mineable":
-                continue
-            deps = []
-            for r in g.get("resources") or []:
+    # every ore's own page lists its rocks place by place, with composition and quality
+    old, rocks, index, found = old or {}, [], {}, {}
+    sigs, version = signatures(get, old, ores, loc_ids)
+    for c in uids:
+        for l in get(f"{WIKI}commodities/{c}")["data"].get("locations") or []:
+            loc_ids[l["uuid"]] = l
+            for r in l.get("resources") or []:
+                if r.get("resource_kind") != "mineable":
+                    continue
+                g, k = r.get("group_name") or "", base(r.get("label"))
+                m = "FPS Mining" if "FPS" in g else "Vehicle Mining" if "Vehicle" in g else "Ship Mining"
                 parts = {}
-                for m in r.get("materials") or []:
-                    parts.setdefault((base(m["name"]), m.get("quality_min"), m.get("quality_max"), m.get("min_percentage"), m.get("max_percentage")),
-                                     [base(m["name"]), title(m["name"]), m.get("min_percentage"), m.get("max_percentage"), m.get("quality_min"),
-                                      m.get("quality_max"), m.get("instability"), m.get("resistance")])
+                for x in r.get("materials") or []:
+                    parts.setdefault((base(x["name"]), x.get("quality_min"), x.get("quality_max"), x.get("min_percentage"), x.get("max_percentage"), x.get("quality_stddev")),
+                                     [base(x["name"]), title(x["name"]), x.get("min_percentage"), x.get("max_percentage"), x.get("quality_min"),
+                                      x.get("quality_max"), x.get("instability"), x.get("resistance"),
+                                      x.get("quality_mean"), x.get("quality_stddev"), x.get("quality_quantized_values") or None])
                 cl = r.get("clustering") or {}
-                rock = {"n": title(r.get("name")), "k": base(r.get("name")), "tier": r.get("tier"), "sig": r.get("signature"),
-                        "cl": [cl.get("min_size"), cl.get("max_size")] if cl else None, "m": g.get("mining_type"), "parts": list(parts.values())}
+                rock = {"n": title(r.get("label")), "k": k, "tier": (ores.get(k) or {}).get("tier"), "sig": sigs.get((k, m)),
+                        "cl": [cl.get("min_size"), cl.get("max_size")] if cl else None, "m": m, "parts": list(parts.values())}
                 key = json.dumps(rock, sort_keys=True)
                 if key not in index:
                     index[key] = len(rocks); rocks.append(rock)
-                deps.append([index[key], r.get("relative_probability_max_percent")])
-            if deps:
-                groups.append({"m": g.get("mining_type"), "p": g.get("group_probability_max_percent"), "r": deps})
-        if groups:
-            par = d.get("parent") or {}
-            locs.append({"id": uid, "n": d.get("name") or l.get("display_name"), "s": (d.get("system") or l.get("system") or "").replace(" System", ""),
-                         "t": (d.get("type") or {}).get("name") or l.get("type"), "p": par.get("name") or l.get("parent_name"), "g": groups})
+                place = found.setdefault(l["uuid"], {}).setdefault(m, {"p": None, "r": {}})
+                place["p"] = max(place["p"] or 0, r.get("group_probability_percent") or l.get("group_probability_percent") or 0) or None
+                share = r.get("relative_probability_max_percent")
+                if place["r"].get(index[key]) is None or (share or 0) > place["r"][index[key]]:
+                    place["r"][index[key]] = share
+    order, locs = ["Ship Mining", "Vehicle Mining", "FPS Mining"], []
+    for uid, groups in found.items():
+        l = loc_ids[uid]
+        locs.append({"id": uid, "n": l.get("name") or l.get("display_name"), "s": (l.get("system") or "").replace(" System", ""), "t": l.get("type"), "p": l.get("parent_name"),
+                     "g": [{"m": m, "p": groups[m]["p"], "r": [[i, s] for i, s in groups[m]["r"].items()]} for m in order if m in groups]})
     if len(locs) < 20:
         raise RuntimeError("Wiki returned too few locations")
+    add_places(ores, rocks, locs)
     return {"ores": list(ores.values()), "rocks": rocks, "locations": sorted(locs, key=lambda x: (x["s"], x["n"] or "")), "version": version}
+
+
+KIND = {"Ship Mining": "Ship", "Vehicle Mining": "Ground Vehicle", "FPS Mining": "FPS"}
+
+
+def add_places(ores, rocks, locs):
+    """Fills the gaps of the API from extra.json: places it does not have and the ores found only there."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra.json"), encoding="utf-8") as f:
+        extra = json.load(f)
+    flat = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
+    known, placed, home = {flat(l["n"]) for l in locs}, {rocks[i]["k"] for l in locs for g in l["g"] for i, _ in g["r"]}, {}
+    for l in sorted(locs, key=lambda l: ["Nyx", "Stanton"].index(l["s"]) if l["s"] in ("Nyx", "Stanton") else 2):
+        for g in l["g"]:
+            for i, _ in g["r"]:
+                home.setdefault((rocks[i]["k"], g["m"]), i)  # the same kind of rock, Nyx first: it shares its numbers with Stanton
+
+    def rock(k, m):
+        if (k, m) not in home:
+            o = ores[k]
+            home[k, m] = len(rocks)
+            # every hand and ROC gem in the game files rolls its quality the same way; only the steps differ
+            rocks.append({"n": o["name"], "k": k, "tier": o["tier"], "sig": 4000 if m == "Vehicle Mining" else o["sig"], "cl": None, "m": m,
+                          "parts": [[k, o["name"], 50, 100, 201, 1000, o["inst"], o["res"], 201, 298, extra["steps"].get(k)]]})
+        return home[k, m]
+    for p in extra["places"]:
+        if flat(p["n"]) in known or p.get("unless") in placed or any(k not in ores for g in p["g"] for k, _ in g["r"]):
+            continue
+        groups = [{"m": g["m"], "p": None, **({"z": g["z"]} if "z" in g else {}), "r": [[rock(k, g["m"]), s] for k, s in g["r"]]} for g in p["g"]]
+        locs.append({"id": "x-" + flat(p["n"]), "n": p["n"], "s": p["s"], "t": p["t"], "p": p["p"], "note": p["note"], "g": groups})
+        for g in p["g"]:
+            for k, _ in g["r"]:
+                o = ores[k]
+                if not any(KIND[g["m"]] == x for x in o["methods"]):
+                    o["methods"] = [*o["methods"], KIND[g["m"]]]
+                if p["s"] not in o["systems"]:
+                    o["systems"] = sorted([*o["systems"], p["s"]])
 
 
 def effects(x):
@@ -251,7 +317,7 @@ def main(get=fetch, out=OUT):
         db = {}
     db.setdefault("sources", {})
     ok = 0
-    for key, fn in (("prices", build_prices), ("mining", build_mining), ("gear", build_gear)):
+    for key, fn in (("prices", build_prices), ("mining", lambda g: build_mining(g, db.get("mining"))), ("gear", build_gear)):
         try:
             data = fn(get)
             db[key] = data

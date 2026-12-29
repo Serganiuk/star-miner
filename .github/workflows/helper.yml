@@ -37,7 +37,7 @@ jobs:
           cp "$SRC"/pythonw.exe "$SRC"/python.exe "$SRC"/*.dll "$SRC"/LICENSE.txt "$D"/
           cp -r "$SRC"/DLLs "$SRC"/tcl "$D"/
           mkdir "$D"/Lib && (cd "$SRC"/Lib && tar --exclude=site-packages --exclude=test --exclude=__pycache__ --exclude=idlelib --exclude=ensurepip --exclude=lib2to3 --exclude=turtledemo -cf - .) | tar -xf - -C "$D"/Lib
-          python -m pip install --no-compile --target "$D"/Lib/site-packages grpcio protobuf pillow winocr qrcode
+          python -m pip install --no-compile --target "$D"/Lib/site-packages grpcio protobuf pillow qrcode
           cp "packaging/Star Miner.cmd" dist/StarMiner/
           du -sh dist/StarMiner/*
       - name: Check signatures and scan with Microsoft Defender
@@ -64,13 +64,10 @@ jobs:
           "package scan exit codes: folder $a, zip $b (0 = clean)"
           if ($a -ne 0 -or $b -ne 0) { throw 'Defender does not like the package' }
           exit 0
-      - name: Check screen reading
+      - name: Check that nothing is missing
         run: |
           cp -r dist/StarMiner run && cd run   # the copies in dist stay untouched
           ./python/python.exe -s -E app/helper.py --selftest
-      - name: Read a drawn copy of the real mining screen with the Windows reader
-        continue-on-error: true
-        run: ./run/python/python.exe -s -E -X utf8 tests/hud.py run
       - name: Start the program, check that it answers, and photograph its window
         run: |
           cmd //c "run\Star Miner.cmd"; sleep 12

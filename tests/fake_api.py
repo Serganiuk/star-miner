@@ -22,7 +22,12 @@ def fake(url):
         if r=="refineries_methods": return ok([dict(name="Dinyx Solventation",rating_yield=3,rating_cost=1,rating_speed=1)])
         if r=="game_versions": return ok(dict(live="5.0.0"))
     if "/commodities?" in url:
-        return dict(data=[dict(name=o[0],tier="common",signature=o[1],resistance=o[2],instability=o[3],density_g_per_cc=o[4],methods=[o[5]],systems=SYS,locations=LOC) for o in ORES],meta=dict(last_page=1))
+        return dict(data=[dict(uuid=f"ore{i}",name=o[0],tier="common",signature=o[1],resistance=o[2],instability=o[3],density_g_per_cc=o[4],methods=[o[5]],systems=SYS,locations=LOC) for i,o in enumerate(ORES)],meta=dict(last_page=1))
+    m=re.search(r"/commodities/ore(\d+)",url)
+    if m:
+        j=int(m[1]);o=ORES[j];bare=lambda n:re.sub(r" \(.*","",n);q=lambda o,a,b,q1,q2:dict(mat(o,a,b,q1,q2),quality_mean=q1,quality_stddev=70,quality_quantized_values=[q1+60,q2])
+        r=dict(label=bare(o[0]),resource_kind="mineable",group_name="FPS_Mineables" if o[5]=="FPS" else "GroundVehicle_Mineables" if o[5]=="Ground Vehicle" else "SpaceShip_Mineables",group_probability_percent=10,clustering=dict(min_size=3,max_size=5),materials=[q(o,24.3,74.3,245,490),q(ORES[3],2.8,6.8,501,1000)],relative_probability_max_percent=28.5-j)
+        return dict(data=dict(name=o[0],locations=[dict(l,resources=[r]) for l in LOC]))
     m=re.search(r"/locations/loc(\d+)",url)
     if m:
         l=LOC[int(m[1])]; ship=[dict(name=o[0],tier="common",signature=o[1]-(115 if o[1]==4000 else 0),clustering=dict(min_size=3,max_size=5),materials=[mat(o,24.3,74.3,245,490),mat(ORES[3],2.8,6.8,501,1000)],relative_probability_max_percent=28.5-j) for j,o in enumerate(ORES) if o[5]=="Ship"]

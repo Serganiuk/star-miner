@@ -73,5 +73,19 @@
     });
     return hits.sort((a, b) => a.off - b.off || a.count - b.count);
   }
-  g.Calc = { build, breakRock, recommend, trip, refine, bySignature };
+  // Quality of an ore in a rock. The game rolls a normal spread cut at both ends and then takes the nearest of the ore's own fixed steps.
+  // part: [ore, name, share min, share max, quality min, max, instability, resistance, mean, spread, steps]
+  const Phi = z => { const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + .3275911 * x), e = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x); return .5 * (1 + (z < 0 ? -e : e)); };
+  const mine = (parts, k) => parts.filter(p => p[0] === k && p[4]), weight = p => ((p[2] || 0) + (p[3] || 0)) / 2 || 1;
+  const below = (p, q) => { if (q <= p[4]) return 0; if (q >= p[5]) return 1; if (!p[9]) return (q - p[4]) / (p[5] - p[4]); const f = x => Phi((x - p[8]) / p[9]); return (f(q) - f(p[4])) / (f(p[5]) - f(p[4])); };
+  function quality(parts, k) { // [[quality, % of this ore]], from the lowest step up; null when nobody knows the steps
+    const own = mine(parts, k), all = own.reduce((a, p) => a + weight(p), 0), out = new Map(); if (!own.length || own.some(p => !p[10])) return null;
+    for (const p of own) p[10].forEach((q, i, s) => { const share = (i < s.length - 1 ? below(p, (q + s[i + 1]) / 2) : 1) - (i ? below(p, (s[i - 1] + q) / 2) : 0); out.set(q, (out.get(q) || 0) + share * weight(p) / all * 100); });
+    return [...out].sort((a, b) => a[0] - b[0]);
+  }
+  function above(parts, k, min) { // how much of this ore has at least this quality, %
+    const s = quality(parts, k), own = mine(parts, k), all = own.reduce((a, p) => a + weight(p), 0); if (!own.length) return null;
+    return s ? s.reduce((a, [q, x]) => a + (q >= min ? x : 0), 0) : own.reduce((a, p) => a + (1 - below(p, min)) * weight(p), 0) / all * 100;
+  }
+  g.Calc = { quality, above, build, breakRock, recommend, trip, refine, bySignature };
 })(typeof window === 'undefined' ? module.exports : window);

@@ -1,6 +1,6 @@
 """What was mined, game by game. A session starts when the game starts and ends when it is closed.
-Counted from the CARGO list on the mining screen and kept only on this PC."""
-import json, os, re, threading, time
+Written by the button "mined" and kept only on this PC."""
+import json, os, threading, time
 
 GAP = 90  # seconds without the game: the next start is a new session
 
@@ -44,29 +44,6 @@ class Ledger:
             if n != len(self.data["sessions"]) or s["start"] != first or now - self.saved > 30:
                 self.save()
 
-    def put(self, ship, cargo, now=None):
-        """cargo: {'total': SCU, 'ores': {key: SCU}}. Only growth counts: selling, dropping cargo or changing the ship takes nothing away."""
-        now = now or time.time()
-        with self.lock:
-            old, session = self.data["last"].get(ship or ""), self._session(now)
-            if old == cargo:
-                return False
-            grown = {}
-            if old:  # the very first look at a ship only shows what was already in the hold
-                rise = cargo["total"] - old["total"]
-                grown = {k: round(v - old["ores"].get(k, 0), 2) for k, v in cargo["ores"].items() if v - old["ores"].get(k, 0) > 0.015}
-                if grown and sum(grown.values()) > rise + 0.15 + 0.1 * max(rise, 0):
-                    if rise > -0.02:  # the hold did not grow that much: one of the numbers was misread
-                        return False
-                    grown = {}  # sold or emptied
-            for k, v in grown.items():
-                session["ores"][k] = round(session["ores"].get(k, 0) + v, 2)
-            self.data["last"][ship or ""] = cargo
-            self.rev += 1
-            self.save()
-            return bool(grown)
-
-
     def add(self, ores, key, now=None):
         """The button "mined": the player says that this rock is in the hold. key: the same press never counts twice."""
         now = now or time.time()
@@ -101,32 +78,20 @@ class Ledger:
 
 
 class Fuse:
-    """The countdown of volatile ore. Starts when Quantainium shows up in the hold with the shortest time players report,
-    and follows the game's own clock as soon as a running mm:ss countdown is read from the screen."""
+    """The countdown of volatile ore. Starts when Quantainium is written down as mined, with the shortest time players report."""
     ORES, CAUTIOUS = ("quantainium",), 15 * 60
 
     def __init__(self):
-        self.state, self.seen = None, []
+        self.state = None
 
     def hold(self, ores, now=None):
         now = now or time.time()
         k = next((k for k in self.ORES if ores.get(k)), None)
-        if not k:
-            self.state, self.seen = None, []
-        elif not self.state:
+        if k and not self.state:  # the oldest rock in the hold goes off first
             self.state = {"k": k, "since": int(now), "until": int(now) + self.CAUTIOUS, "exact": False}
         return self.state
 
-    def clock(self, texts, now=None):
-        now = now or time.time()
-        if not self.state:
-            return
-        self.seen = [x for x in self.seen if now - x[1] < 40]
-        for t in texts:
-            m = re.fullmatch(r"(\d{1,2}):([0-5]\d)", t.strip("()[]<>| "))
-            left = int(m[1]) * 60 + int(m[2]) if m else 0
-            if not 0 < left <= 1800:
-                continue
-            if any(now - at >= 4 and abs((was - left) - (now - at)) <= 1.6 for was, at in self.seen):
-                self.state = {**self.state, "until": int(now) + left, "exact": True}
-            self.seen.append((left, now))
+    def tick(self, now=None):
+        """Ten minutes after the end there is nothing left to warn about."""
+        if self.state and (now or time.time()) > self.state["until"] + 600:
+            self.state = None
