@@ -9,17 +9,24 @@ OUT = os.path.join(ROOT, "site", "data", "db.json")
 UEX = "https://api.uexcorp.uk/2.0/"
 WIKI = "https://api.star-citizen.wiki/api/"
 SCTT = "https://sc-trade.tools/api/crowdsource/commodity-listings"  # the open list; the cleaned one is only for licence holders
+OLD = 120  # days a price of raw ore is kept while there are newer ones
 PAUSE = 1.1  # stay under 60 requests a minute
 
 
 def fetch(url, tries=4):
-    for i in range(tries):
+    """The Wiki's server drops out at times; the network in front of it then keeps the empty '404 page not found' for 12 hours.
+    So such an answer is asked for once more under a slightly different address, past that copy."""
+    ask, i = url, -1
+    while (i := i + 1) < tries:
         try:
             time.sleep(PAUSE)
-            rq = urllib.request.Request(url, headers={"User-Agent": "star-miner/1.0", "Accept": "application/json"})
+            rq = urllib.request.Request(ask, headers={"User-Agent": "star-miner/1.0", "Accept": "application/json"})
             with urllib.request.urlopen(rq, timeout=90) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
+            if e.code == 404 and ask == url and url.startswith(WIKI) and e.read(60).startswith(b"404 page not found"):
+                ask = f"{url}{'&' if '?' in url else '?'}fresh={int(time.time())}"
+                continue
             if e.code not in (429, 500, 502, 503, 504) or i == tries - 1:
                 raise
             time.sleep(20 * (i + 1))
@@ -107,7 +114,9 @@ def build_prices(get):
         e, _ = slot(r["id_commodity"])
         if e and r["id_terminal"] in terms:
             e["yield"].append([r["id_terminal"], r["value"]])
-    for e in prices.values():
+    for e in prices.values():  # prices from many patches ago and the 1 aUEC stubs only mislead
+        new = [x for x in e["raw"] if x[1] > 2 and x[2] > time.time() - OLD * 86400]
+        e["raw"] = new or [x for x in e["raw"] if x[1] > 2]
         e["raw"].sort(key=lambda p: -p[1]); e["ref"].sort(key=lambda p: -p[1]); e["yield"].sort(key=lambda p: -p[1])
     if len(terms) < 30 or sum(bool(e["ref"]) for e in prices.values()) < 20:
         raise RuntimeError("UEX returned too little data")
@@ -139,7 +148,7 @@ def compare(rows, terms, table, key_of, now):
     flat = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
     at = {}
     for i in {r[0] for lst in table.values() for r in lst}:
-        for n in {flat(terms[i]["l"]), flat(terms[i]["n"])} - {""}:
+        for n in {flat(re.sub(r"\(.*?\)", "", terms[i][w]) if cut else terms[i][w]) for w in "ln" for cut in (0, 1)} - {""}:
             at.setdefault(n, []).append(i)
     found, unknown = {}, set()
     for r in rows:
@@ -148,7 +157,7 @@ def compare(rows, terms, table, key_of, now):
             continue
         path = [x.strip() for x in (r.get("location") or "").split(">")]
         system = flat(re.sub(r" system$", "", path[0], flags=re.I))
-        ids = at.get(flat(path[-1]), [])
+        ids = at.get(flat(path[-1]).replace("sheperd", "shepherd"), [])
         if len(path) > 1:
             ids = [i for i in ids if flat(terms[i]["s"]) == system]
         if not ids or len({terms[i]["s"] for i in ids}) > 1:  # a gateway has the same name on both sides
@@ -234,7 +243,7 @@ def build_trade(get, now=None):
         kind = "city" if t.get("city_name") else "station" if t.get("space_station_name") else "outpost"
         terms[t["id"]] = {"n": t.get("displayname") or t.get("nickname") or t["name"], "s": t["star_system_name"], "p": t.get("planet_name") or t.get("orbit_name") or "", "o": t.get("id_orbit"), "on": t.get("orbit_name") or "",
                           "m": t.get("moon_name") or "", "l": t.get("city_name") or t.get("space_station_name") or t.get("outpost_name") or t.get("displayname") or t["name"], "k": kind,
-                          "a": int(t.get("is_auto_load") or 0), "d": int(t.get("has_loading_dock") or 0), "b": int(t.get("max_container_size") or 0) or 32}
+                          "sh": (t.get("name") or "").split(" - ")[0], "a": int(t.get("is_auto_load") or 0), "d": int(t.get("has_loading_dock") or 0), "b": int(t.get("max_container_size") or 0) or 32}
     table, state = {}, {}
     for r in sorted(uex("commodities_prices_all", get), key=lambda r: -(r.get("date_modified") or 0)):  # the newest line of a shop wins
         name = comm.get(r["id_commodity"])
@@ -269,6 +278,9 @@ def build_trade(get, now=None):
             out[name] = {**g, **rows}
     used = {r[0] for g in out.values() for w in ("buy", "sell") for r in g[w]}
     terms = {i: t for i, t in terms.items() if i in used}
+    for t in terms.values():  # the name of the shop matters only where a place has several
+        if sum((x["l"], x["s"]) == (t["l"], t["s"]) for x in terms.values()) < 2 or t["sh"] == t["l"]:
+            t["sh"] = ""
     jumps = [[j["id_orbit_origin"], j["star_system_origin_name"], j["id_orbit_destination"], j["star_system_destination_name"]] for j in uex("jump_points", get)]
     orbits, dist = {t["o"] for t in terms.values()} | {j[0] for j in jumps}, {}
     for sid in SYSTEMS.values():
@@ -279,15 +291,21 @@ def build_trade(get, now=None):
     drive = {}
     for v in wiki_all("vehicles", get, **{"page[size]": 50}):
         q = v.get("quantum") or {}
+        name = re.sub(r"^misc ", "", (v.get("name") or "").lower())  # UEX leaves the maker out
+        drive.setdefault(name, None)
         if num(q.get("quantum_speed"), 0):
-            drive[(v.get("name") or "").lower()] = [round(q["quantum_speed"] / 1e9, 3), round(num(q.get("quantum_spool_time"), 0) or 0)]
+            drive[name] = [round(q["quantum_speed"] / 1e9, 3), round(num(q.get("quantum_spool_time"), 0) or 0)]
     ships = []
     for v in uex("vehicles", get):
         if (num(v.get("scu"), 0) or 0) < 1 or not v.get("is_spaceship") or v.get("is_concept") or v.get("is_addon") or v.get("is_mining") or re.search(r"Edition|Best In Show|Emerald|Renegade|Vindicator|Module", v["name"]):
             continue
-        q = drive.get(v["name"].lower()) or {"S": [.19, 5], "M": [.28, 7]}.get(v.get("pad_type"), [.53, 9])
+        name = re.sub(r"^misc ", "", v["name"].lower())
+        name = {"600i explorer": "600i", "retaliator bomber": "retaliator"}.get(name, name)
+        if name in drive and not drive[name]:  # no quantum drive: such a craft cannot haul between places
+            continue
+        q = drive.get(name) or {"S": [.19, 5], "M": [.28, 7]}.get(v.get("pad_type"), [.53, 9])
         boxes = [int(x) for x in re.findall(r"\d+", str(v.get("container_sizes") or ""))]
-        ships.append({"n": v["name"], "f": v.get("company_name") or "", "scu": round(num(v["scu"])), "b": max(boxes) if boxes else 32, "d": int(v.get("is_loading_dock") or 0), "q": q[0], "sp": q[1], "g": int(v["name"].lower() not in drive)})
+        ships.append({"n": v["name"], "f": v.get("company_name") or "", "scu": round(num(v["scu"])), "b": max(boxes) if boxes else 32, "d": int(v.get("is_loading_dock") or 0), "q": q[0], "sp": q[1], "g": int(name not in drive)})
     if len(ships) < 20 or not dist:
         raise RuntimeError("no ships or distances")
     return {"terms": terms, "goods": out, "dist": dist, "jumps": jumps, "ships": sorted(ships, key=lambda x: x["n"]), "found": found, "deck": deck}
@@ -534,5 +552,12 @@ def main(get=fetch, out=OUT):
     return 0 if ok else 1
 
 
+def missed(out=OUT):
+    with open(out, encoding="utf-8") as f:
+        return [k for k, v in json.load(f)["sources"].items() if not v["ok"]]
+
+
 if __name__ == "__main__":
+    if "--missed" in sys.argv and not missed():  # the extra runs only catch up on a source that was silent
+        sys.exit(print("nothing was missed"))
     sys.exit(main())
