@@ -24,7 +24,10 @@ const money = () => { const v = String(H.money).trim().toLowerCase().replace(/\s
 const mins = x => x < 60 ? n0(x) + ' ' + t('min') : `${Math.floor(x / 60)} ${t('hr')} ${n0(x % 60)} ${t('min')}`;
 const box = c => `<svg class="crate" viewBox="0 0 48 44" aria-hidden="true" style="--c:${c}"><path class="c1" d="M24 2l20 9-20 10L4 11z"/><path class="c2" d="M4 11l20 10v21L4 32z"/><path class="c3" d="M44 11L24 21v21l20-10z"/><path class="c4" d="M14 6.500l20 9.500v6M10 21l8 4M10 26l8 4"/></svg>`;
 const KIND = { Metal:'#ffb83d', Mineral:'#a884ff', Gas:'#5fcbff', Food:'#4fe0a0', Vice:'#ff8490', Drug:'#ff8490', Medical:'#ff9fd0', Scrap:'#b4a48c', Waste:'#9aa06a', Halogen:'#7ff0ff', 'Agricultural Supply':'#9be06a', Fuel:'#ff9d5c' };
-const crate = name => box(KIND[(D().goods[name] || {}).k] || '#6f8cff');
+// own drawings, one container for each sort of goods
+const LOOK = { Metal:'metal', Alloy:'metal', Mineral:'mineral', mineral:'mineral', Gas:'gas', Halogen:'halogen', Fuel:'fuel', Food:'food', Commodity:'food', Medical:'medical', Drug:'drug', Vice:'vice', Scrap:'scrap', Waste:'waste', Agricultural:'agri', 'Agricultural Supply':'agri', Seed:'agri', Natural:'bio', Organics:'bio', Animal:'bio', Ammunition:'ammo', Explosive:'ammo', 'Man-Made':'tech', 'Man-made':'tech', Crafting:'tech', Cryptokey:'tech' };
+const crateImg = k => `<img class="crate" alt="" src="img/c-${k}.webp" width="320" height="300" decoding="async">`;
+const crate = name => { const k = (D().goods[name] || {}).k; return fx() ? crateImg(LOOK[k] || 'other') : box(KIND[k] || '#6f8cff'); };
 // the game says where the ship is: the shops of that very place, or else everything around the same planet
 function shopsHere(d) {
   const T = D(), all = Object.entries(T.terms); if (!d || !d.connected) return null; const loc = [...(d.location || []), ...(d.place ? [d.place] : [])].map(flatName).filter(Boolean);
@@ -57,7 +60,7 @@ function placeKind(x) {
   const g = Object.keys(GROUND).find(k => GROUND[k].test(body)) || 'grey', [t0, k] = /salvage|scrap|breaker|reclamation|disposal|rappel|rustville/i.test(n) ? ['kScrap', 'scrap'] : /farm/i.test(n) ? ['kFarm', 'farm'] : /research|rayari/i.test(n) ? ['kLab', 'lab'] : /mining|hdms|shubin/i.test(n) ? ['kMine', 'mine'] : ['kPost', 'shack'];
   return [t0, k + '-' + g];
 }
-const placeImg = (x, cls) => { if (!fx()) return ''; const [k, f] = placeKind(x); return `<img class="${cls}" alt="${t(k)}" title="${t(k)}" src="img/s-${f}.webp" width="528" height="352" loading="lazy">`; };
+const placeImg = (x, cls) => { if (!fx()) return ''; const [k, f] = placeKind(x); return `<img class="${cls}" alt="${t(k)}" title="${t(k)}" src="img/s-${f}.webp" width="792" height="528" loading="lazy">`; };
 function lane(x) { // two worlds and the way between them
   const a = term0(x.a), b = term0(x.b), end = (z, l) => `<div class="end0">${placeImg(z, 'scene')}<span class="dim small">${l}</span><b>${esc(z.l)}</b><span class="kind">${t(placeKind(z)[0])}</span><span class="dim small">${esc([z.m || z.p, z.s].filter((v, i, q) => v && v !== z.l && q.indexOf(v) === i).join(', '))}</span></div>`;
   return `<div class="lane">${end(a, t('buyAt'))}<div class="way"><svg viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M4 48Q100 -20 196 48"/></svg><i></i><span class="num">${n0(x.t.gm)} Gm${x.t.gates ? ` · ${x.t.gates} ⟐` : ''}</span></div>${end(b, t('sellAt'))}</div>`;
@@ -135,7 +138,7 @@ function vRuns() {
 // ---- the opening: one picture for both halves, and the two doors
 function vHome() {
   const door = (m, tab, title, text, pic) => `<button class="door ${m}" data-act="mode" data-v="${tab}"><span class="dpic">${pic}</span><span><b>${title}</b><span>${text}</span></span></button>`;
-  return `<section class="open"><canvas class="sky" aria-hidden="true" data-sky="1"></canvas><div class="hi"><h1>${t('brand')}</h1><p>${t('hoHi')}</p></div></section><div class="doors">${door('dm', 'mine', t('mMine'), t('hoMine'), `<img alt="" src="${Art.thumb('quantainium', false)}" width="96" height="96">`)}${door('dt', 'trade', t('mTrade'), t('hoTrade'), `<span class="pile">${box('#38d0f5')}${box('#ffb83d')}${box('#a884ff')}</span>`)}</div><p class="dim small center">${t('hoMore')}</p>`;
+  return `<section class="open"><canvas class="sky" aria-hidden="true" data-sky="1"></canvas><div class="hi"><h1>${t('brand')}</h1><p>${t('hoHi')}</p></div></section><div class="doors">${door('dm', 'mine', t('mMine'), t('hoMine'), `<img alt="" src="${Art.thumb('quantainium', false)}" width="96" height="96">`)}${door('dt', 'trade', t('mTrade'), t('hoTrade'), `<span class="pile">${fx() ? crateImg('gas') + crateImg('metal') + crateImg('mineral') : box('#38d0f5') + box('#ffb83d') + box('#a884ff')}</span>`)}</div><p class="dim small center">${t('hoMore')}</p>`;
 }
 const HACT = { mode: v => { S.mode = v; store.set('mode', v); go({ tab: v === 'trade' ? 'routes' : 'live', ore: null, loc: null, good: null }); }, home: () => go({ tab: 'home', ore: null, loc: null, good: null }), good: v => go({ tab: 'goods', good: v }), msys: v => { S.msys = v; draw(true); }, rview: v => { S.rview = v; draw(true); }, fine: () => { S.fine = !S.fine; },
   hset: v => { const [k, x] = v.split(':'); H[k] = k === 'ill' ? !!x : x; S.all.hr = 0; saveH(); draw(true); }, hopen: v => { S.hopen = S.hopen === v ? '' : v; draw(true); },
