@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html lang="uk"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Star Miner</title>
-<meta name="description" content="Star Citizen mining database and calculator">
+<title>SC Helper</title>
+<meta name="description" content="Star Citizen mining database and trade route planner">
 <meta name="theme-color" content="#0e1029">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Star Miner"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="SC Helper"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css"></head>
 <body>
-<header><div class="bar"><img class="logo" src="icon-192.png" alt="" width="38" height="38"><strong class="brand">Star Miner</strong><span id="fresh"></span>
+<header><div class="bar"><button class="homeb" data-act="home" aria-label="Home"><img class="logo" src="icon-192.png" alt="" width="38" height="38"><strong class="brand">SC Helper</strong></button><button id="mode" data-act="mode" hidden></button><span id="fresh"></span>
 <button id="awake" class="icon"></button><button id="refresh" class="icon"></button><button id="lang" class="icon"></button><button id="menu" class="icon"></button></div>
 <nav id="tabs"></nav></header><div id="fuse" role="timer" hidden></div>
 <main id="view" tabindex="-1"></main>
-<button id="tapwake" hidden></button><script src="awake.js"></script><script src="calc.js"></script><script src="art-ready.js"></script><script src="art.js"></script><script src="app.js"></script>
+<button id="tapwake" hidden></button><script src="awake.js"></script><script src="calc.js"></script><script src="trade.js"></script><script src="art-ready.js"></script><script src="art.js"></script><script src="hauling.js"></script><script src="app.js"></script>
 </body></html>

@@ -77,6 +77,46 @@ class Ledger:
             return True
 
 
+class Trips:
+    """Hauling runs: started, sold, thrown away. Apart from mining, in a file of its own on this PC."""
+    TEXT = ("good", "from", "to", "ship")
+
+    def __init__(self, path):
+        self.path, self.lock, self.rev = path, threading.Lock(), 0
+        try:
+            with open(path, encoding="utf-8") as f:
+                self.runs = [r for r in json.load(f)["runs"] if isinstance(r, dict) and {"id", "start", "end", "cost", "got"} <= set(r)]
+        except (OSError, ValueError, KeyError, TypeError):
+            self.runs = []
+
+    def do(self, m, now=None):
+        """m: {'op': 'start' | 'sold' | 'drop', 'id': ...}. Raises ValueError, KeyError or TypeError on nonsense."""
+        now, op, key = int(now or time.time()), m["op"], str(m["id"])[:40]
+        number = lambda k: max(0, min(10 ** 12, round(float(m[k]))))
+        with self.lock:
+            runs = list(self.runs)
+            if op == "start":
+                if any(not r["end"] or r["id"] == key for r in runs):  # one run at a time; the same press never counts twice
+                    return False
+                runs.append({"id": key, **{k: str(m[k])[:80] for k in self.TEXT}, "scu": number("scu"), "cost": number("cost"), "plan": number("plan"), "start": now, "end": 0, "got": 0})
+            elif op == "sold":
+                r = next((r for r in runs if r["id"] == key and not r["end"]), None)
+                if not r:
+                    return False
+                runs[runs.index(r)] = {**r, "end": now, "got": number("got")}
+            elif op == "drop":
+                runs = [r for r in runs if r["id"] != key]
+            else:
+                raise ValueError(op)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"runs": runs[-3000:]}, f, ensure_ascii=False)
+            os.replace(tmp, self.path)
+            self.runs = runs[-3000:]
+            self.rev += 1
+            return True
+
+
 class Fuse:
     """The countdown of volatile ore. Starts when Quantainium is written down as mined, with the shortest time players report."""
     ORES, CAUTIOUS = ("quantainium",), 15 * 60

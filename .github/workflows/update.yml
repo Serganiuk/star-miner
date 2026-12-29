@@ -1,8 +1,9 @@
 name: Update database and publish
 on:
   schedule:
-    - cron: "17 11 * * *"   # morning (05:17 Chicago winter time)
-    - cron: "17 23 * * *"   # evening (17:17 Chicago winter time)
+    - cron: "17 13 * * *"   # morning (07:17 Chicago winter time)
+    - cron: "17 18 * * *"   # midday (12:17 Chicago winter time)
+    - cron: "17 0 * * *"    # evening (18:17 Chicago winter time)
   workflow_dispatch:
   push:
     branches: [main]

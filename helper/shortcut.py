@@ -1,4 +1,4 @@
-"""Puts one 'Star Miner' shortcut with the program's icon on the desktop, through Windows' own shortcut service."""
+"""Puts one 'SC Helper' shortcut with the program's icon on the desktop, through Windows' own shortcut service."""
 import ctypes, os
 from ctypes import wintypes
 
@@ -31,7 +31,7 @@ def write(path, target, args, folder, icon):
     call(link, 20, target, types=(text,))
     call(link, 11, args, types=(text,))
     call(link, 9, folder, types=(text,))
-    call(link, 7, "Star Miner", types=(text,))
+    call(link, 7, "SC Helper", types=(text,))
     call(link, 17, icon, 0, types=(text, ctypes.c_int))
     call(link, 0, ctypes.byref(GUID("{0000010B-0000-0000-C000-000000000046}")), ctypes.byref(file), types=(ctypes.c_void_p, ctypes.c_void_p))
     call(file, 6, path, True, types=(text, wintypes.BOOL))
@@ -43,8 +43,13 @@ def place(here, done):
     """Returns the folder the shortcut points to. A shortcut the person deleted is not put back."""
     root = os.path.dirname(here)
     exe = os.path.join(root, "python", "pythonw.exe")
-    if done == root or not os.path.isfile(exe):
+    if not os.path.isfile(exe):
+        return done
+    old = os.path.join(desktop(), "Star Miner.lnk")  # the name before version 36
+    if done == root and not os.path.isfile(old):
         return done
     os.makedirs(desktop(), exist_ok=True)
-    write(os.path.join(desktop(), "Star Miner.lnk"), exe, f'-s -E "{os.path.join(here, "helper.py")}"', root, os.path.join(here, "star-miner.ico"))
+    write(os.path.join(desktop(), "SC Helper.lnk"), exe, f'-s -E "{os.path.join(here, "helper.py")}"', root, os.path.join(here, "star-miner.ico"))
+    if os.path.isfile(old):
+        os.remove(old)
     return root

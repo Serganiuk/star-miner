@@ -13,18 +13,19 @@ G={x["n"]:x for k in("lasers","modules","gadgets") for x in d["gear"][k]}
 assert G["Helix I"]["mod"]["resistance"]==-30 and [s[2] for s in G["Helix I"]["shops"]]==[50000,58000] and G["Surge"]["shops"] and G["Sabir"]["shops"]
 assert G["Mod3"]["power"]==0 and G["Mod3"]["ext"]==-.06 and G["Surge"]["power"]==.5 and G["Mod5"]["mod"]["inert_materials"]==-5
 assert all(len(x)==11 and x[10] for r in d["mining"]["rocks"] for x in r["parts"]) and {r["sig"] for r in d["mining"]["rocks"] if r["k"]=="agricium"}=={3885}
+H=d["trade"];assert len(H["ships"])==28 and H["ships"][0]["q"]==.5 and [x["g"] for x in H["ships"]].count(0)==1 and H["dist"]=={"1-4":42.0} and "7" not in H["terms"] and H["goods"]["Gold"]["m"][0]==100 and all(len(r)>=5 for g in H["goods"].values() for r in g["buy"]+g["sell"]) and H["goods"]["Gold"]["buy"][0][4]==7
 # the second price source: agrees, is newer, is wrong, is far off but confirmed, adds a shop, stands at an unclear place
 from datetime import datetime,timezone
 NOW=datetime(2026,12,29,tzinfo=timezone.utc);D=int(NOW.timestamp());TM=lambda n,s:{"n":n,"l":n,"s":s,"p":"","r":0}
 def two(*reps):
     P={"terminals":{1:TM("Ruin Station","Pyro"),2:TM("Orison","Stanton"),3:TM("Nyx Gateway","Stanton"),4:TM("Nyx Gateway","Pyro")},"prices":{"gold":{"raw":[],"ref":[[1,30000,D-864000,5],[2,28000,D-864000,5],[3,29000,D-864000,1],[4,29000,D-864000,1]]},"tin":{"raw":[],"ref":[[1,4000,D-864000,5]]}}}
     n=update.cross_check(P,lambda u:dict(content=[dict(location=l,transaction=t,commodity=c,price=p,quantity=7,batchId=b,timestamp=datetime.fromtimestamp(D-h*3600,timezone.utc).isoformat()) for l,t,c,p,b,h in reps],page=dict(totalPages=1)),NOW);return n,{(k,x[0]):x[1:] for k in P["prices"] for x in P["prices"][k]["ref"]}
-ru="pyro system > pyro > terminus > ruin station";n,z=two((ru,"BUYS","gold",31000,"a",5));assert z["gold",1]==[31000,D-18000,7,1,30000] and n["same"]==1
-_,z=two((ru,"BUYS","gold",24000,"a",5));assert z["gold",1]==[24000,D-18000,7,2,30000]
+ru="pyro system > pyro > terminus > ruin station";n,z=two((ru,"BUYS","gold",31000,"a",5));assert z["gold",1]==[31000,D-18000,5,1,30000] and n["same"]==1
+_,z=two((ru,"BUYS","gold",24000,"a",5));assert z["gold",1]==[24000,D-18000,5,2,30000]
 n,z=two((ru,"BUYS","gold",300000,"a",5),(ru,"SELLS","gold",24000,"b",5));assert z["gold",1]==[30000,D-864000,5] and n["refused"]==1
 _,z=two((ru,"BUYS","gold",15000,"a",5));assert z["gold",1][0]==30000 and z["gold",1][3:]==[3,15000]
 _,z=two((ru,"BUYS","gold",15000,"a",5),(ru,"BUYS","gold",15100,"b",9));assert z["gold",1][0]==15000 and z["gold",1][3:]==[2,30000]
-n,z=two(("stanton > crusader > orison","BUYS","tin",4100,"a",5),("nyx gateway","BUYS","gold",25000,"a",5));assert z["tin",2]==[4100,D-18000,7,2,None] and len(z["gold",3])==3 and n["added"]==1
+n,z=two(("stanton > crusader > orison","BUYS","tin",4100,"a",5),("nyx gateway","BUYS","gold",25000,"a",5));assert z["tin",2]==[4100,D-18000,0,2,None] and len(z["gold",3])==3 and n["added"]==1
 print("two price sources OK")
 def broken(u):
     if "star-citizen.wiki" in u: raise OSError("down")
@@ -120,6 +121,12 @@ U=ledger.Ledger(t+"/add.json");assert U.add({"torite":38.7},"a",100) and not U.a
 assert U.undo(103) and U.data["sessions"][-1]["ores"]=={"torite":38.7} and U.undo(104) and U.data["sessions"][-1]["ores"]=={} and not U.undo(105)
 Z=ledger.Fuse();assert Z.hold({"iron":1},0.1) is None;a=Z.hold({"quantainium":3},100);assert a["until"]==1000 and Z.hold({"iron":1},200)==a and Z.hold({"quantainium":1},300)==a
 Z.tick(1500);assert Z.state;Z.tick(1700);assert Z.state is None
+R=ledger.Trips(t+"/trips.json");g0=dict(op="start",id="a",good="Gold",ship="C2",scu=10,cost=100,plan=50,to="Y",**{"from":"X"})
+assert R.do(g0,100) and not R.do(g0,101) and not R.do({**g0,"id":"b"},102) and R.do(dict(op="sold",id="a",got=170),700) and not R.do(dict(op="sold",id="a",got=1),701)
+R=ledger.Trips(t+"/trips.json");assert R.runs[0]["got"]==170 and R.runs[0]["end"]==700 and R.do({**g0,"id":"b"},800) and R.do(dict(op="drop",id="b")) and len(R.runs)==1
+for bad in ({},{"op":"x","id":"1"},{**g0,"id":"c","cost":"abc"},[]):
+    try: R.do(bad);assert 0,bad
+    except (ValueError,KeyError,TypeError): pass
 print("history OK")
 
 import updater,hashlib,http.server,functools

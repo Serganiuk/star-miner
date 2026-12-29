@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Star Miner Helper: reads Star Citizen's official local telemetry (5.0+)
+"""SC Helper (once Star Miner): reads Star Citizen's official local telemetry (5.0+)
 and hands it to the web app. It never looks at the screen. Read-only: it never sends actions to the game."""
 import gzip, hmac, ipaddress, json, mimetypes, os, secrets, socket, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import ledger, updater
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+NAME = "SC Помічник"
 RUNTIME = 1  # raise when the program needs other libraries than the ones in the python folder
 CFG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "StarMinerHelper.json")
 PORT = 8787
@@ -21,12 +22,12 @@ MINING = "ACTOR_OPERATOR_MODE_MINING"
 # what the person can switch on and off in the window; the browser and the iPad follow at once
 OPTIONS = (
     ("Робота програми", (("telemetry", "З'єднання з грою (телеметрія)"), ("lan", "Доступ для iPad і телефона"))),
-    ("Вкладка «Гра»", (("where", "Де я і мій корабель"), ("price", "Ціни"), ("sell", "Де продати"), ("crack", "Чи зламаю камінь"), ("advice", "Найкращий лазер і модулі"), ("fx", "Картинки й анімація"))),
-    ("Розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"), ("refinery", "Refinery: де переробити"), ("history", "Історія: скільки намайнив"))),
+    ("Майнінг: вкладка «Гра»", (("where", "Де я і мій корабель"), ("price", "Ціни"), ("sell", "Де продати"), ("crack", "Чи зламаю камінь"), ("advice", "Найкращий лазер і модулі"), ("fx", "Картинки й анімація"))),
+    ("Майнінг: розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"), ("refinery", "Refinery: де переробити"), ("history", "Історія: скільки намайнив"))),
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 live = {"helper": 1, "build": BUILD, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
-        "mined": 0, "volatile": None, "fits": {},
+        "mined": 0, "runs": 0, "volatile": None, "fits": {},
         "place": None, "show": {k: True for k in KEYS}, "lang": None}
 
 
@@ -162,6 +163,7 @@ def telemetry(cfg):
 
 
 book = ledger.Ledger(os.path.join(os.path.dirname(CFG), "StarMinerHistory.json"))
+trips = ledger.Trips(os.path.join(os.path.dirname(CFG), "StarMinerTrips.json"))
 fuse = ledger.Fuse()
 
 
@@ -270,12 +272,18 @@ class Web(BaseHTTPRequestHandler):
         same = urlsplit(self.headers.get("Origin") or "").netloc == self.headers.get("Host")
         path = urlsplit(self.path).path
         self.close_connection = True
-        if not self.allowed_host() or not self.may_enter() or not same or path not in ("/mined", "/undo", "/fuse"):
+        if not self.allowed_host() or not self.may_enter() or not same or path not in ("/mined", "/undo", "/fuse", "/run"):
             return self.reply(403)
         if path == "/fuse":
             fuse.state = live["volatile"] = None
             return self.reply(200, b"{}")
         try:
+            if path == "/run":
+                size = int(self.headers.get("Content-Length") or 0)
+                got = json.loads(self.rfile.read(size)) if 0 < size < 5000 else {}
+                ok = trips.do(got)
+                live["runs"] = trips.rev
+                return self.reply(200, json.dumps({"ok": ok}).encode())
             if path == "/mined":
                 size = int(self.headers.get("Content-Length") or 0)
                 got = json.loads(self.rfile.read(size)) if 0 < size < 5000 else {}
@@ -300,7 +308,7 @@ class Web(BaseHTTPRequestHandler):
             return self.reply(403)
         icon = urlsplit(self.path).path in ("/icon-192.png", "/icon-512.png", "/icon.svg")  # iOS asks for these without the key
         if not icon and not self.may_enter():
-            return self.reply(403, "Відскануй QR-код у вікні Star Miner на ПК.".encode(), "text/plain; charset=utf-8")
+            return self.reply(403, "Відскануй QR-код у вікні SC Помічника на ПК.".encode(), "text/plain; charset=utf-8")
         path = urlsplit(self.path).path
         if path == "/live":
             if not ipaddress.ip_address(self.client_address[0]).is_loopback:
@@ -323,6 +331,10 @@ class Web(BaseHTTPRequestHandler):
         if path == "/history.json":
             with book.lock:
                 body = json.dumps({"sessions": book.data["sessions"], "gap": ledger.GAP}).encode()
+            return self.reply(200, body)
+        if path == "/runs.json":
+            with trips.lock:
+                body = json.dumps({"runs": trips.runs}, ensure_ascii=False).encode()
             return self.reply(200, body)
         root = os.path.realpath(os.path.join(HERE, "site"))
         full = os.path.realpath(os.path.join(root, path.lstrip("/") or "index.html"))
@@ -377,7 +389,7 @@ def window(cfg, address):
     import qrcode, look
     BG, CARD, FG, DIM, ORE, GOOD, BAD, SEL = "#0e1029", "#1b1f4b", "#f2f3ff", "#b4bae6", "#ffb83d", "#4fe0a0", "#ff8490", "#282d66"
     root = tk.Tk(); big = max(1.0, root.winfo_fpixels("1i") / 96)
-    root.title("Star Miner"); root.configure(bg=BG, padx=22, pady=20); root.resizable(False, False); root.geometry("+40+8")
+    root.title(NAME); root.configure(bg=BG, padx=22, pady=20); root.resizable(False, False); root.geometry("+40+8")
     pic = lambda png: tk.PhotoImage(data=png)
     root.pics = pics = {"on": pic(look.switch(big, True)), "off": pic(look.switch(big, False)), "main": pic(look.plate(330 * big, 52 * big, "#7ff0ff", "#22b5ea", BG)),
                         "quiet": pic(look.plate(330 * big, 38 * big, SEL, SEL, BG)), "new": pic(look.plate(330 * big, 38 * big, "#6df0b4", "#33c98a", BG)), "tape": pic(look.stripes(330 * big, 10 * big)), "small": pic(look.plate(230 * big, 36 * big, SEL, SEL, CARD))}
@@ -394,7 +406,7 @@ def window(cfg, address):
         tk.Label(head, image=small, bg=BG).pack(side="left", padx=(0, 10))
     except tk.TclError:
         pass
-    text("Star Miner", 20, FG, head).pack(side="left")
+    text(NAME, 20, FG, head).pack(side="left")
     tk.Button(left, text="Відкрити в браузері", image=pics["main"], compound="center", bg=BG, fg="#04203a", activebackground=BG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI Semibold", 14),
               command=lambda: webbrowser.open(f"http://localhost:{PORT}/")).pack(fill="x", pady=(8, 12))
     upd = tk.Button(left, image=pics["quiet"], compound="center", bg=BG, fg=DIM, activebackground=BG, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 11))
@@ -523,7 +535,7 @@ def second_start():
         if not already_running():
             return False
         time.sleep(0.5)
-    trouble("Попередня копія Star Miner зависла. Перезавантаж комп'ютер і запусти ще раз.\n\nAn earlier copy of Star Miner is stuck. Restart the PC and start it again.")
+    trouble("Попередня копія SC Помічника зависла. Перезавантаж комп'ютер і запусти ще раз.\n\nAn earlier copy of SC Helper is stuck. Restart the PC and start it again.")
     return True
 
 
@@ -535,7 +547,7 @@ class Server(ThreadingHTTPServer):
 def trouble(text):
     import tkinter
     from tkinter import messagebox
-    root = tkinter.Tk(); root.withdraw(); messagebox.showerror("Star Miner", text); root.destroy()
+    root = tkinter.Tk(); root.withdraw(); messagebox.showerror(NAME, text); root.destroy()
 
 
 def main():
@@ -608,7 +620,7 @@ def start():
                 f.write(f"version {BUILD}\n{note}")
         except OSError:
             pass
-        trouble(f"Star Miner не запустився. Сфотографуй це вікно й надішли.\n\nВерсія {BUILD}\n{note[-700:]}")
+        trouble(f"SC Помічник не запустився. Сфотографуй це вікно й надішли.\n\nВерсія {BUILD}\n{note[-700:]}")
         os._exit(1)
 
 

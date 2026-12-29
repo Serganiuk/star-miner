@@ -38,7 +38,7 @@ jobs:
           cp -r "$SRC"/DLLs "$SRC"/tcl "$D"/
           mkdir "$D"/Lib && (cd "$SRC"/Lib && tar --exclude=site-packages --exclude=test --exclude=__pycache__ --exclude=idlelib --exclude=ensurepip --exclude=lib2to3 --exclude=turtledemo -cf - .) | tar -xf - -C "$D"/Lib
           python -m pip install --no-compile --target "$D"/Lib/site-packages grpcio protobuf pillow qrcode
-          cp "packaging/Star Miner.cmd" dist/StarMiner/
+          cp "packaging/SC Helper.cmd" dist/StarMiner/
           du -sh dist/StarMiner/*
       - name: Check signatures and scan with Microsoft Defender
         shell: pwsh
@@ -70,21 +70,21 @@ jobs:
           ./python/python.exe -s -E app/helper.py --selftest
       - name: Start the program, check that it answers, and photograph its window
         run: |
-          cmd //c "run\Star Miner.cmd"; sleep 12
+          cmd //c "run\SC Helper.cmd"; sleep 12
           curl -sf http://127.0.0.1:8787/live | cut -c1-200
           curl -sf http://127.0.0.1:8787/ | grep -q art.js
-          cmd //c "run\Star Miner.cmd"; sleep 8   # a second start must not make a second program
+          cmd //c "run\SC Helper.cmd"; sleep 8   # a second start must not make a second program
           test "$(netstat -ano | grep -c "0.0.0.0:8787 .*LISTENING")" = 1
-          L="$(cygpath -u "$USERPROFILE")/Desktop/Star Miner.lnk"; ls -la "$L"   # the shortcut on the desktop is there and starts the program
+          L="$(cygpath -u "$USERPROFILE")/Desktop/SC Helper.lnk"; ls -la "$L"   # the shortcut on the desktop is there and starts the program
           taskkill //F //IM pythonw.exe; sleep 2
-          powershell -NoProfile -Command "\$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')); \$s.TargetPath; \$s.Arguments; \$s.IconLocation; Invoke-Item (Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')"; sleep 12
+          powershell -NoProfile -Command "\$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path \$env:USERPROFILE 'Desktop\SC Helper.lnk')); \$s.TargetPath; \$s.Arguments; \$s.IconLocation; Invoke-Item (Join-Path \$env:USERPROFILE 'Desktop\SC Helper.lnk')"; sleep 12
           curl -sf http://127.0.0.1:8787/live >/dev/null && echo "started from the shortcut"
           curl -s -o /dev/null -w "show without the header: %{http_code}\n" http://127.0.0.1:8787/show
-          cmd //c "run\Star Miner.cmd"; sleep 6; curl -sf -H "X-Star-Miner: 1" http://127.0.0.1:8787/show | grep true   # a second start brings the window to the front
+          cmd //c "run\SC Helper.cmd"; sleep 6; curl -sf -H "X-Star-Miner: 1" http://127.0.0.1:8787/show | grep true   # a second start brings the window to the front
           test "$(netstat -ano | grep -c "0.0.0.0:8787 .*LISTENING")" = 1
-          powershell -NoProfile -Command "(Get-Process pythonw | Where-Object MainWindowTitle -eq 'Star Miner').CloseMainWindow()"; sleep 4
+          powershell -NoProfile -Command "(Get-Process pythonw | Where-Object MainWindowTitle -like 'SC *').CloseMainWindow()"; sleep 4
           if curl -sf -m 3 http://127.0.0.1:8787/live >/dev/null; then echo "still running after the window was closed"; exit 1; fi
-          cmd //c "run\Star Miner.cmd"; sleep 10
+          cmd //c "run\SC Helper.cmd"; sleep 10
           curl -sf http://127.0.0.1:8787/data/db.json | python -c "import json,sys; d=json.load(sys.stdin); assert len(d['mining']['ores'])>20; print(len(d['mining']['ores']),'ores')"
           pip install -q pillow
           python - <<'PY'
@@ -94,7 +94,7 @@ jobs:
           ctypes.windll.shcore.SetProcessDpiAwareness(2)
           u = ctypes.windll.user32
           u.FindWindowW.restype = wintypes.HWND
-          h = wintypes.HWND(u.FindWindowW("TkTopLevel", "Star Miner"))
+          h = wintypes.HWND(u.FindWindowW("TkTopLevel", "SC \u041f\u043e\u043c\u0456\u0447\u043d\u0438\u043a"))
           assert h.value, "no window"
           u.SetForegroundWindow(h)
           r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
@@ -126,8 +126,8 @@ jobs:
           STAR_MINER_UPDATE_TEST=http://127.0.0.1:8902/ ./old18/python/pythonw.exe -s old18/app/helper.py --update-now & sleep 40
           curl -sf http://127.0.0.1:8787/live | grep "\"build\": $GITHUB_RUN_NUMBER," | cut -c1-60
           curl -sf -H "X-Star-Miner: 1" http://127.0.0.1:8787/show | grep true
-          powershell -NoProfile -Command "(Get-Process pythonw | Where-Object MainWindowTitle -eq 'Star Miner').CloseMainWindow()"; sleep 4
-          powershell -NoProfile -Command "Invoke-Item (Join-Path \$env:USERPROFILE 'Desktop\Star Miner.lnk')"; sleep 12
+          powershell -NoProfile -Command "(Get-Process pythonw | Where-Object MainWindowTitle -like 'SC *').CloseMainWindow()"; sleep 4
+          powershell -NoProfile -Command "Invoke-Item (Join-Path \$env:USERPROFILE 'Desktop\SC Helper.lnk')"; sleep 12
           curl -sf http://127.0.0.1:8787/live | grep "\"build\": $GITHUB_RUN_NUMBER," | cut -c1-40 && echo "updated from 18, closed, started again from the shortcut"
           cat "$APPDATA/StarMiner-error.txt" 2>/dev/null || true
           taskkill //F //IM pythonw.exe || true
@@ -149,8 +149,8 @@ jobs:
       - name: Publish the download
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view helper >/dev/null 2>&1 || gh release create helper --title "Star Miner (Windows)" --notes "x"
-          gh release edit helper --title "Star Miner (Windows)" --notes "Download StarMiner.zip, unpack it (right click, Extract All) and start 'Star Miner.cmd'. Later versions install with the update button inside the program."
+          gh release view helper >/dev/null 2>&1 || gh release create helper --title "SC Helper (Windows)" --notes "x"
+          gh release edit helper --title "SC Helper (Windows)" --notes "Download StarMiner.zip, unpack it (right click, Extract All) and start 'SC Helper.cmd'. Later versions install with the update button inside the program."
           gh release upload helper dist/StarMiner.zip dist/app.zip --clobber
           gh release upload helper dist/app.json --clobber
           gh release delete-asset helper StarMinerHelper.exe --yes 2>/dev/null || true

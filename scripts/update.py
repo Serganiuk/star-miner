@@ -120,29 +120,31 @@ def build_prices(get):
     return {"terminals": terms, "prices": prices, "methods": methods}
 
 
-def cross_check(prices, get, now=None):
-    """Compares every selling price with the reports sent to SC Trade Tools and keeps the newer one.
-    Those reports are not filtered at the source, so a number far from the rest counts only when a second report says the same.
-    A price row gets two more fields: state and the other price. 1 both sources agree, 2 taken from SC Trade Tools, 3 SC Trade Tools differs but is older or unconfirmed."""
-    now = now or datetime.now(timezone.utc)
+def reports(get, now):
+    """What players sent to SC Trade Tools in the last 30 days."""
     since, rows, page = (now - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"), [], 0
     while True:
         d = get(f"{SCTT}?{urllib.parse.urlencode({'page': page, 'submitedAtOrAfter': since})}")
         rows += d["content"]
         page += 1
         if page >= min((d.get("page") or {}).get("totalPages", 1), 150):
-            break
+            return rows
+
+
+def compare(rows, terms, table, key_of, now):
+    """Compares prices with the reports and keeps the newer ones.
+    Reports are not filtered at the source, so a number far from the rest counts only when a second report says the same.
+    table: {key: [[terminal, price, time, SCU], ...]}; key_of(report) -> key. A row gets two more fields, state and the other price:
+    1 both sources agree, 2 taken from SC Trade Tools, 3 SC Trade Tools differs but is older or unconfirmed."""
     flat = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
-    terms, table = prices["terminals"], prices["prices"]
-    used = {r[0] for e in table.values() for r in e["raw"] + e["ref"]}
     at = {}
-    for i in used:
+    for i in {r[0] for lst in table.values() for r in lst}:
         for n in {flat(terms[i]["l"]), flat(terms[i]["n"])} - {""}:
             at.setdefault(n, []).append(i)
-    reports, unknown = {}, set()
+    found, unknown = {}, set()
     for r in rows:
-        k, price = base(r.get("commodity")), num(r.get("price"), 0) or 0
-        if r.get("transaction") != "BUYS" or k not in table or price <= 0:  # BUYS: the shop buys, the player sells
+        key, price = key_of(r), num(r.get("price"), 0) or 0
+        if key not in table or price <= 0:
             continue
         path = [x.strip() for x in (r.get("location") or "").split(">")]
         system = flat(re.sub(r" system$", "", path[0], flags=re.I))
@@ -152,18 +154,17 @@ def cross_check(prices, get, now=None):
         if not ids or len({terms[i]["s"] for i in ids}) > 1:  # a gateway has the same name on both sides
             unknown.add(r.get("location"))
             continue
-        raw = bool(re.search(r"\((ore|raw|r)\)|^raw ", r["commodity"], re.I)) and bool(table[k]["raw"])
-        lst = table[k]["raw" if raw else "ref"]
-        spot = next((x[0] for x in lst if x[0] in ids), ids[0])
+        spot = next((x[0] for x in table[key] if x[0] in ids), ids[0])
         ts = int(datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp())
         if ts <= now.timestamp() + 3600:
-            reports.setdefault((k, "raw" if raw else "ref", spot), []).append((ts, round(price), r.get("batchId"), round(num(r.get("quantity"), 0) or 0)))
+            stock = round(num(r.get("quantity"), 0) or 0) if r["transaction"] == "SELLS" else None  # where the player sells it is the shop's own stock, not its demand
+            found.setdefault((key, spot), []).append((ts, round(price), r.get("batchId"), stock))
     near = lambda a, b, part: abs(a - b) <= part * max(a, b)
-    middle = {(k, w): statistics.median(x[1] for x in table[k][w]) for k in table for w in ("raw", "ref") if table[k][w]}
+    middle = {k: statistics.median(x[1] for x in v) for k, v in table.items() if v}
     count = {"same": 0, "newer": 0, "differs": 0, "added": 0, "refused": 0}
-    for (k, w, spot), seen in reports.items():
-        seen.sort(reverse=True)
-        mid, mine = middle.get((k, w)), next((x for x in table[k][w] if x[0] == spot), None)
+    for (key, spot), seen in found.items():
+        seen.sort(key=lambda x: x[:2], reverse=True)
+        mid, mine = middle.get(key), next((x for x in table[key] if x[0] == spot), None)
         sure = lambda x: len({y[2] for y in seen if near(x[1], y[1], .1)}) > 1
         good = [x for x in seen if (.4 * mid <= x[1] <= 2.5 * mid if mid else sure(x))]
         if not good:
@@ -171,33 +172,125 @@ def cross_check(prices, get, now=None):
             continue
         ts, price, _, scu = good[0]
         if not mine:
-            top = max((x[1] for x in table[k][w]), default=0)
-            if price > 1.15 * top and not sure(good[0]):
+            all_ = [x[1] for x in table[key]] or [price]
+            if not min(all_) / 1.15 <= price <= 1.15 * max(all_) and not sure(good[0]):
                 count["refused"] += 1
                 continue
-            table[k][w].append([spot, price, ts, scu, 2, None])
+            table[key].append([spot, price, ts, scu or 0, 2, None])
             count["added"] += 1
             continue
         mine += [0] * (4 - len(mine))
         if near(price, mine[1], .1):
             old = mine[1]
             if ts > mine[2]:
-                mine[1:4] = [price, ts, scu]
+                mine[1:4] = [price, ts, mine[3] if scu is None else scu]
             mine += [1, old if old != mine[1] else None]
             count["same"] += 1
         elif ts > mine[2] and (near(price, mine[1], .35) or sure(good[0])):
-            mine[1:] = [price, ts, scu, 2, mine[1]]
+            mine[1:] = [price, ts, mine[3] if scu is None else scu, 2, mine[1]]
             count["newer"] += 1
         else:
             mine += [3, price]
             count["differs"] += 1
-    for e in table.values():
-        for w in ("raw", "ref"):
-            e[w].sort(key=lambda p: -p[1])
     print("SC Trade Tools:", len(rows), "reports,", count, "unknown places:", sorted(x for x in unknown if x))
-    if not reports:
+    if not found:
         raise RuntimeError("SC Trade Tools returned nothing usable")
     return count
+
+
+def cross_check(prices, get, now=None):
+    """The selling prices of ores."""
+    now = now or datetime.now(timezone.utc)
+    rows, goods = reports(get, now), prices["prices"]
+    table = {(k, w): e[w] for k, e in goods.items() for w in ("raw", "ref")}
+
+    def key_of(r):  # BUYS: the shop buys, the player sells
+        k = base(r.get("commodity"))
+        if r.get("transaction") != "BUYS" or k not in goods:
+            return None
+        return k, "raw" if re.search(r"\((ore|raw|r)\)|^raw ", r["commodity"], re.I) and goods[k]["raw"] else "ref"
+    count = compare(rows, prices["terminals"], table, key_of, now)
+    for lst in table.values():
+        lst.sort(key=lambda p: -p[1])
+    return count
+
+
+SYSTEMS = {"Stanton": 68, "Pyro": 64, "Nyx": 55}
+
+
+def build_trade(get, now=None):
+    """Everything for hauling: what is sold where and for how much, distances, jump points, cargo ships."""
+    now = now or datetime.now(timezone.utc)
+    goods, comm = {}, {}
+    for c in uex("commodities", get):
+        if c.get("is_raw") and c.get("id_parent"):  # raw ore belongs to mining
+            continue
+        comm[c["id"]] = c["name"]
+        goods[c["name"]] = {"k": c.get("kind") or "", "x": int(c.get("is_illegal") or 0), "v": int(c.get("is_volatile_qt") or 0) | int(c.get("is_volatile_time") or 0) | int(c.get("is_explosive") or 0)}
+    terms = {}
+    for t in uex("terminals", get):
+        if t.get("type") != "commodity" or t.get("is_available_live") in (0, "0") or t.get("star_system_name") not in SYSTEMS:
+            continue
+        kind = "city" if t.get("city_name") else "station" if t.get("space_station_name") else "outpost"
+        terms[t["id"]] = {"n": t.get("displayname") or t.get("nickname") or t["name"], "s": t["star_system_name"], "p": t.get("planet_name") or t.get("orbit_name") or "", "o": t.get("id_orbit"), "on": t.get("orbit_name") or "",
+                          "m": t.get("moon_name") or "", "l": t.get("city_name") or t.get("space_station_name") or t.get("outpost_name") or t.get("displayname") or t["name"], "k": kind,
+                          "a": int(t.get("is_auto_load") or 0), "d": int(t.get("has_loading_dock") or 0), "b": int(t.get("max_container_size") or 0) or 32}
+    table, state = {}, {}
+    for r in sorted(uex("commodities_prices_all", get), key=lambda r: -(r.get("date_modified") or 0)):  # the newest line of a shop wins
+        name = comm.get(r["id_commodity"])
+        if not name or r["id_terminal"] not in terms:
+            continue
+        for w, price, qty, st in (("buy", r.get("price_buy"), r.get("scu_buy"), r.get("status_buy")), ("sell", r.get("price_sell"), r.get("scu_sell"), r.get("status_sell"))):
+            key = (name.lower(), w)
+            if num(price, 0) and (key, r["id_terminal"]) not in state:
+                state[key, r["id_terminal"]] = st or 0
+                table.setdefault(key, []).append([r["id_terminal"], round(num(price)), r.get("date_modified") or 0, round(num(qty, 0) or 0)])
+    if len(table) < 40 or len(terms) < 40:
+        raise RuntimeError("UEX returned too little trade data")
+    found = None
+    try:
+        found = compare(reports(get, now), terms, table, lambda r: (r.get("commodity", "").lower(), {"BUYS": "sell", "SELLS": "buy"}.get(r.get("transaction"))), now)
+    except Exception as e:
+        print("FAILED trade check", repr(e), file=sys.stderr)
+    deck = None
+    try:  # the 30-day market report of SC CargoDeck, CC BY 4.0: UEX history plus the site's own terminal scans
+        for c in get("https://sccargodeck.com/api/market-report.json")["commodities"]:
+            deck = deck or 0
+            g = next((g for n, g in goods.items() if n.lower() == c["commodity"].lower()), None)
+            if g is not None:
+                g["m"] = [c.get("medianBuy"), c.get("medianSell"), c.get("changePct"), c.get("volatilityPct"), c.get("playerScans")]
+                deck += 1
+    except Exception as e:
+        print("FAILED market report", repr(e), file=sys.stderr)
+    out = {}
+    for name, g in goods.items():
+        rows = {w: [r[:4] + [state.get(((name.lower(), w), r[0]), 0)] + (r[4:] if len(r) > 4 else []) for r in table.get((name.lower(), w), [])] for w in ("buy", "sell")}
+        if rows["buy"] or rows["sell"]:
+            out[name] = {**g, **rows}
+    used = {r[0] for g in out.values() for w in ("buy", "sell") for r in g[w]}
+    terms = {i: t for i, t in terms.items() if i in used}
+    jumps = [[j["id_orbit_origin"], j["star_system_origin_name"], j["id_orbit_destination"], j["star_system_destination_name"]] for j in uex("jump_points", get)]
+    orbits, dist = {t["o"] for t in terms.values()} | {j[0] for j in jumps}, {}
+    for sid in SYSTEMS.values():
+        for d in uex(f"orbits_distances?id_star_system={sid}", get):
+            a, b, far = d["id_orbit_origin"], d["id_orbit_destination"], num(d.get("distance"), 0) or 0
+            if a in orbits and b in orbits and far > 0:
+                dist[f"{min(a, b)}-{max(a, b)}"] = round(far, 1)
+    drive = {}
+    for v in wiki_all("vehicles", get, **{"page[size]": 50}):
+        q = v.get("quantum") or {}
+        if num(q.get("quantum_speed"), 0):
+            drive[(v.get("name") or "").lower()] = [round(q["quantum_speed"] / 1e9, 3), round(num(q.get("quantum_spool_time"), 0) or 0)]
+    ships = []
+    for v in uex("vehicles", get):
+        if (num(v.get("scu"), 0) or 0) < 1 or not v.get("is_spaceship") or v.get("is_concept") or v.get("is_addon") or v.get("is_mining") or re.search(r"Edition|Best In Show|Emerald|Renegade|Vindicator|Module", v["name"]):
+            continue
+        q = drive.get(v["name"].lower()) or {"S": [.19, 5], "M": [.28, 7]}.get(v.get("pad_type"), [.53, 9])
+        boxes = [int(x) for x in re.findall(r"\d+", str(v.get("container_sizes") or ""))]
+        ships.append({"n": v["name"], "f": v.get("company_name") or "", "scu": round(num(v["scu"])), "b": max(boxes) if boxes else 32, "d": int(v.get("is_loading_dock") or 0), "q": q[0], "sp": q[1], "g": int(v["name"].lower() not in drive)})
+    if len(ships) < 20 or not dist:
+        raise RuntimeError("no ships or distances")
+    return {"terms": terms, "goods": out, "dist": dist, "jumps": jumps, "ships": sorted(ships, key=lambda x: x["n"]), "found": found, "deck": deck}
 
 
 def signatures(get, old, ores, places):
@@ -397,8 +490,13 @@ def main(get=fetch, out=OUT):
     except (OSError, ValueError):
         db = {}
     db.setdefault("sources", {})
-    ok = 0
-    for key, fn in (("prices", build_prices), ("mining", lambda g: build_mining(g, db.get("mining"))), ("gear", build_gear)):
+    ok, kept, ask = 0, {}, get
+
+    def get(url):  # trade and mining ask for some of the same lists: once is enough
+        if url not in kept:
+            kept[url] = ask(url)
+        return json.loads(json.dumps(kept[url]))
+    for key, fn in (("prices", build_prices), ("mining", lambda g: build_mining(g, db.get("mining"))), ("gear", build_gear), ("trade", build_trade)):
         try:
             data = fn(get)
             if key == "prices":
