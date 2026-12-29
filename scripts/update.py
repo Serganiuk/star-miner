@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Builds site/data/db.json from UEX and the Star Citizen Wiki API. Standard library only.
+"""Builds site/data/db.json from UEX, SC Trade Tools and the Star Citizen Wiki API. Standard library only.
 If a source fails, the previous good data of that source is kept and marked as old."""
-import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
-from datetime import datetime, timezone
+import json, os, re, statistics, sys, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "site", "data", "db.json")
 UEX = "https://api.uexcorp.uk/2.0/"
 WIKI = "https://api.star-citizen.wiki/api/"
+SCTT = "https://sc-trade.tools/api/crowdsource/commodity-listings"  # the open list; the cleaned one is only for licence holders
 PAUSE = 1.1  # stay under 60 requests a minute
 
 
@@ -117,6 +118,86 @@ def build_prices(get):
         est = next((v for k, v in known.items() if k.split()[0].lower() == m["name"].split()[0].lower()), None)
         methods.append({"n": m["name"], "y": m.get("rating_yield"), "c": m.get("rating_cost"), "s": m.get("rating_speed"), "est": est})
     return {"terminals": terms, "prices": prices, "methods": methods}
+
+
+def cross_check(prices, get, now=None):
+    """Compares every selling price with the reports sent to SC Trade Tools and keeps the newer one.
+    Those reports are not filtered at the source, so a number far from the rest counts only when a second report says the same.
+    A price row gets two more fields: state and the other price. 1 both sources agree, 2 taken from SC Trade Tools, 3 SC Trade Tools differs but is older or unconfirmed."""
+    now = now or datetime.now(timezone.utc)
+    since, rows, page = (now - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"), [], 0
+    while True:
+        d = get(f"{SCTT}?{urllib.parse.urlencode({'page': page, 'submitedAtOrAfter': since})}")
+        rows += d["content"]
+        page += 1
+        if page >= min((d.get("page") or {}).get("totalPages", 1), 150):
+            break
+    flat = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
+    terms, table = prices["terminals"], prices["prices"]
+    used = {r[0] for e in table.values() for r in e["raw"] + e["ref"]}
+    at = {}
+    for i in used:
+        for n in {flat(terms[i]["l"]), flat(terms[i]["n"])} - {""}:
+            at.setdefault(n, []).append(i)
+    reports, unknown = {}, set()
+    for r in rows:
+        k, price = base(r.get("commodity")), num(r.get("price"), 0) or 0
+        if r.get("transaction") != "BUYS" or k not in table or price <= 0:  # BUYS: the shop buys, the player sells
+            continue
+        path = [x.strip() for x in (r.get("location") or "").split(">")]
+        system = flat(re.sub(r" system$", "", path[0], flags=re.I))
+        ids = at.get(flat(path[-1]), [])
+        if len(path) > 1:
+            ids = [i for i in ids if flat(terms[i]["s"]) == system]
+        if not ids or len({terms[i]["s"] for i in ids}) > 1:  # a gateway has the same name on both sides
+            unknown.add(r.get("location"))
+            continue
+        raw = bool(re.search(r"\((ore|raw|r)\)|^raw ", r["commodity"], re.I)) and bool(table[k]["raw"])
+        lst = table[k]["raw" if raw else "ref"]
+        spot = next((x[0] for x in lst if x[0] in ids), ids[0])
+        ts = int(datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp())
+        if ts <= now.timestamp() + 3600:
+            reports.setdefault((k, "raw" if raw else "ref", spot), []).append((ts, round(price), r.get("batchId"), round(num(r.get("quantity"), 0) or 0)))
+    near = lambda a, b, part: abs(a - b) <= part * max(a, b)
+    middle = {(k, w): statistics.median(x[1] for x in table[k][w]) for k in table for w in ("raw", "ref") if table[k][w]}
+    count = {"same": 0, "newer": 0, "differs": 0, "added": 0, "refused": 0}
+    for (k, w, spot), seen in reports.items():
+        seen.sort(reverse=True)
+        mid, mine = middle.get((k, w)), next((x for x in table[k][w] if x[0] == spot), None)
+        sure = lambda x: len({y[2] for y in seen if near(x[1], y[1], .1)}) > 1
+        good = [x for x in seen if (.4 * mid <= x[1] <= 2.5 * mid if mid else sure(x))]
+        if not good:
+            count["refused"] += 1
+            continue
+        ts, price, _, scu = good[0]
+        if not mine:
+            top = max((x[1] for x in table[k][w]), default=0)
+            if price > 1.15 * top and not sure(good[0]):
+                count["refused"] += 1
+                continue
+            table[k][w].append([spot, price, ts, scu, 2, None])
+            count["added"] += 1
+            continue
+        mine += [0] * (4 - len(mine))
+        if near(price, mine[1], .1):
+            old = mine[1]
+            if ts > mine[2]:
+                mine[1:4] = [price, ts, scu]
+            mine += [1, old if old != mine[1] else None]
+            count["same"] += 1
+        elif ts > mine[2] and (near(price, mine[1], .35) or sure(good[0])):
+            mine[1:] = [price, ts, scu, 2, mine[1]]
+            count["newer"] += 1
+        else:
+            mine += [3, price]
+            count["differs"] += 1
+    for e in table.values():
+        for w in ("raw", "ref"):
+            e[w].sort(key=lambda p: -p[1])
+    print("SC Trade Tools:", len(rows), "reports,", count, "unknown places:", sorted(x for x in unknown if x))
+    if not reports:
+        raise RuntimeError("SC Trade Tools returned nothing usable")
+    return count
 
 
 def signatures(get, old, ores, places):
@@ -320,6 +401,16 @@ def main(get=fetch, out=OUT):
     for key, fn in (("prices", build_prices), ("mining", lambda g: build_mining(g, db.get("mining"))), ("gear", build_gear)):
         try:
             data = fn(get)
+            if key == "prices":
+                try:  # the second source only improves the first: without it the prices still come
+                    whole = json.loads(json.dumps(data))
+                    whole["terminals"] = {int(k): v for k, v in whole["terminals"].items()}
+                    found = cross_check(whole, get)
+                    data = whole
+                    db["sources"]["check"] = {"ok": True, "at": now, "version": None, "found": found}
+                except Exception as e:
+                    db["sources"]["check"] = {**db["sources"].get("check", {}), "ok": False, "error": f"{type(e).__name__}: {e}"[:200]}
+                    print("FAILED check", repr(e), file=sys.stderr)
             db[key] = data
             db["sources"][key] = {"ok": True, "at": now, "version": data.get("version")}
             ok += 1

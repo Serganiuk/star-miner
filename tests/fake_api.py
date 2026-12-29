@@ -21,6 +21,7 @@ def fake(url):
         if r=="items_prices_all": return ok([dict(item_name=n,item_uuid=None,id_terminal=t,price_buy=p,terminal_name="x") for n,t,p in [("Helix I Mining Laser",3,58000),("Helix I Mining Laser",4,50000),("Surge Module",3,4000),("Sabir",3,13815)]])
         if r=="refineries_methods": return ok([dict(name="Dinyx Solventation",rating_yield=3,rating_cost=1,rating_speed=1)])
         if r=="game_versions": return ok(dict(live="5.0.0"))
+    if "sc-trade.tools" in url: return dict(content=[],page=dict(totalPages=1))
     if "/commodities?" in url:
         return dict(data=[dict(uuid=f"ore{i}",name=o[0],tier="common",signature=o[1],resistance=o[2],instability=o[3],density_g_per_cc=o[4],methods=[o[5]],systems=SYS,locations=LOC) for i,o in enumerate(ORES)],meta=dict(last_page=1))
     m=re.search(r"/commodities/ore(\d+)",url)

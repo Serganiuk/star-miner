@@ -104,3 +104,4 @@ header::after{content:"";display:block;height:6px;background:var(--tape)}
 @media(max-width:560px){.bigtabs button{font-size:16px;gap:7px}.qs li{grid-template-columns:44px 1fr 88px;gap:9px}}
 .where .chips button{border:1px solid var(--line);background:#0a0b2088}.where .chips button[aria-pressed=true]{background:linear-gradient(180deg,#7ff0ff,#22b5ea);border-color:var(--cool)}.ln input::placeholder{font-size:13px}.qs span{white-space:nowrap}
 @media(max-width:560px){.qs li{grid-template-columns:44px 1fr 60px}.tiles button{padding-left:8px;padding-right:6px;gap:7px}.tiles .pic{width:40px;height:40px}.tiles b{font-size:15px}.list .row:has(.pic)>.end{max-width:42%}}
+.tag{display:inline-block;font-size:13px;color:var(--cool)}.tag.good{color:var(--good)}.tag.dim{color:var(--dim)}
