@@ -15,7 +15,7 @@ def switch(scale, on):
     from PIL import Image, ImageDraw
     w, h, k = int(42 * scale), int(24 * scale), 4
     im = Image.new("RGBA", (w * k, h * k)); d = ImageDraw.Draw(im); r = h * k
-    d.rounded_rectangle((0, 0, w * k - 1, r - 1), r // 2, fill=_rgb("#2cc4f0" if on else "#454b8f"))
+    d.rounded_rectangle((0, 0, w * k - 1, r - 1), r // 2, fill=_rgb("#2edfc8" if on else "#58636b"))
     m = int(3 * scale * k); x = w * k - r + m if on else m
     d.ellipse((x, m, x + r - 2 * m, r - m), fill=(255, 255, 255))
     return _png(im.resize((w, h), Image.LANCZOS))
@@ -49,5 +49,5 @@ def stripes(w, h):
     w, h, k = int(w), int(h), 4
     im = Image.new("RGB", (w * k, h * k), _rgb("#ffb020")); d = ImageDraw.Draw(im); s = h * k
     for x in range(-2 * s, w * k + s, 3 * s):
-        d.polygon([(x, s), (x + s, 0), (x + 2.5 * s, 0), (x + 1.5 * s, s)], fill=_rgb("#14141c"))
+        d.polygon([(x, s), (x + s, 0), (x + 2.5 * s, 0), (x + 1.5 * s, s)], fill=_rgb("#151617"))
     return _png(im.resize((w, h), Image.LANCZOS))

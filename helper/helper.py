@@ -435,11 +435,11 @@ def window(cfg, address):
     """The control panel: connection on the left, everything that can be switched on the right."""
     import tkinter as tk, webbrowser
     import qrcode, look
-    BG, CARD, FG, DIM, ORE, GOOD, BAD, SEL = "#0e1029", "#1b1f4b", "#f2f3ff", "#b4bae6", "#ffb83d", "#4fe0a0", "#ff8490", "#282d66"
+    BG, CARD, FG, DIM, ORE, GOOD, BAD, SEL = "#161a1d", "#293035", "#f7f9fa", "#c6ced4", "#ffb83d", "#4fe0a0", "#ff8490", "#394349"
     root = tk.Tk(); big = max(1.0, root.winfo_fpixels("1i") / 96)
     root.title(NAME); root.configure(bg=BG, padx=22, pady=20); root.resizable(False, False); root.geometry("+40+8")
     pic = lambda png: tk.PhotoImage(data=png)
-    root.pics = pics = {"on": pic(look.switch(big, True)), "off": pic(look.switch(big, False)), "main": pic(look.plate(330 * big, 52 * big, "#7ff0ff", "#22b5ea", BG)),
+    root.pics = pics = {"on": pic(look.switch(big, True)), "off": pic(look.switch(big, False)), "main": pic(look.plate(330 * big, 52 * big, "#77f4e3", "#26d9c1", BG)),
                         "quiet": pic(look.plate(330 * big, 38 * big, SEL, SEL, BG)), "new": pic(look.plate(330 * big, 38 * big, "#6df0b4", "#33c98a", BG)), "tape": pic(look.stripes(330 * big, 10 * big)), "small": pic(look.plate(230 * big, 36 * big, SEL, SEL, CARD))}
     left, right = tk.Frame(root, bg=BG), tk.Frame(root, bg=CARD, padx=24, pady=18)
     left.pack(side="left", anchor="n"); right.pack(side="left", anchor="n", padx=(26, 0), fill="y")
@@ -455,7 +455,7 @@ def window(cfg, address):
     except tk.TclError:
         pass
     text(NAME, 20, FG, head).pack(side="left")
-    tk.Button(left, text="Відкрити в браузері", image=pics["main"], compound="center", bg=BG, fg="#04203a", activebackground=BG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI Semibold", 14),
+    tk.Button(left, text="Відкрити в браузері", image=pics["main"], compound="center", bg=BG, fg="#08332d", activebackground=BG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI Semibold", 14),
               command=lambda: webbrowser.open(f"http://localhost:{PORT}/")).pack(fill="x", pady=(8, 12))
     upd = tk.Button(left, image=pics["quiet"], compound="center", bg=BG, fg=DIM, activebackground=BG, activeforeground=FG, relief="flat", bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 11))
     upd.pack(fill="x", pady=(0, 10))
