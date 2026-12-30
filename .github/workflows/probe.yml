@@ -1,0 +1,13 @@
+name: Probe
+on:
+  push:
+    branches: [probe]
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/update.py --auto
+      - run: git config user.name b; git config user.email b@users.noreply.github.com; git checkout -q -b probe-db; git add -f site/data/db.json; git commit -qm "probe db"; git push -qf origin probe-db
