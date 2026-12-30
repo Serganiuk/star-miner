@@ -244,7 +244,7 @@ def build_trade(get, now=None):
         terms[t["id"]] = {"n": t.get("displayname") or t.get("nickname") or t["name"], "s": t["star_system_name"], "p": t.get("planet_name") or t.get("orbit_name") or "", "o": t.get("id_orbit"), "on": t.get("orbit_name") or "",
                           "m": t.get("moon_name") or "", "l": t.get("city_name") or t.get("space_station_name") or t.get("outpost_name") or t.get("displayname") or t["name"], "k": kind,
                           "sh": (t.get("name") or "").split(" - ")[0], "a": int(t.get("is_auto_load") or 0), "d": int(t.get("has_loading_dock") or 0), "b": int(t.get("max_container_size") or 0) or 32}
-    table, state = {}, {}
+    table, state, usual = {}, {}, {}
     for r in sorted(uex("commodities_prices_all", get), key=lambda r: -(r.get("date_modified") or 0)):  # the newest line of a shop wins
         name = comm.get(r["id_commodity"])
         if not name or r["id_terminal"] not in terms:
@@ -253,6 +253,9 @@ def build_trade(get, now=None):
             key = (name.lower(), w)
             if num(price, 0) and (key, r["id_terminal"]) not in state:
                 state[key, r["id_terminal"]] = st or 0
+                if w == "buy":  # the usual stock, and the smallest and the biggest crate this good is sold in there
+                    box = [int(x) for x in re.findall(r"\d+", str(r.get("container_sizes") or ""))] or [0]
+                    usual[r["id_terminal"], name.lower()] = [round(num(r.get("scu_buy_avg"), 0) or 0), min(box), max(box)]
                 table.setdefault(key, []).append([r["id_terminal"], round(num(price)), r.get("date_modified") or 0, round(num(qty, 0) or 0)])
     if len(table) < 40 or len(terms) < 40:
         raise RuntimeError("UEX returned too little trade data")
@@ -274,6 +277,7 @@ def build_trade(get, now=None):
     out = {}
     for name, g in goods.items():
         rows = {w: [r[:4] + [state.get(((name.lower(), w), r[0]), 0)] + (r[4:] if len(r) > 4 else []) for r in table.get((name.lower(), w), [])] for w in ("buy", "sell")}
+        rows["buy"] = [r + [0, None][len(r) - 5:] * (len(r) < 7) + usual.get((r[0], name.lower()), [0, 0, 0]) for r in rows["buy"]]
         if rows["buy"] or rows["sell"]:
             out[name] = {**g, **rows}
     used = {r[0] for g in out.values() for w in ("buy", "sell") for r in g[w]}

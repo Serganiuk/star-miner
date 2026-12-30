@@ -21,3 +21,9 @@ const db = JSON.parse(require('fs').readFileSync(process.argv[2])).trade, t0 = D
 for (const [n, m] of [['Ironclad', 5e6], ['C2 Hercules Starlifter', 2e6], ['Freelancer', 3e5], ['Avenger Titan', 5e4], ['Hull C', 5e7]]) { const x = Haul.routes(db, { ship: db.ships.find(s => s.n === n), money: m, from: any, to: any, risk: 'high' }); console.log(n, x.length, x.slice(0, 3).map(o => `${o.good} ${o.scu} SCU ${db.terms[o.a].n} > ${db.terms[o.b].n} +${Math.round(o.profit)} in ${o.t.all.toFixed(0)} min (${o.t.load.toFixed(0)}+${o.t.fly.toFixed(0)}+${o.t.unload.toFixed(0)}) = ${Math.round(o.hour)}/h ${o.risk.level} stock ${o.stock} want ${o.want} st${o.full}`)); }
 for (const l of ['Area 18', 'Port Tressler', 'MIC-L2 Long Forest Station', 'Levski']) { const o = { ship: db.ships.find(s => s.n === 'Ironclad'), money: 5e6, from: x => x.l === l, to: any, risk: 'mid', sort: 'profit' }, one = Haul.routes(db, o)[0], c = Haul.fill(db, o), d = Haul.drops(db, o, c)[0], n = c.reduce((x, y) => x + y.q, 0); console.log(l, Haul.shelf(db, o).length, 'goods; mixed', c.map(x => x.name + ' ' + x.q).join(', '), d && Math.round(d.profit), 'single', one && Math.round(one.profit)); a(n <= o.ship.scu && c.reduce((x, y) => x + y.q * y.price, 0) <= o.money); a(!one || d.profit >= one.profit * .999); }
 console.log('trade OK in', Date.now() - t0, 'ms');
+
+{ // a good sold only in crates of 8 to 16 SCU is taken in eights, never in a crate the ship cannot hold; other goods stay as they were
+  const G = { ...T, goods: { Iron: { buy: [[1, 100, 0, 100, 3, 0, null, 100, 8, 16]], sell: [[2, 150, 0, 0, 1]] } } }, x = Haul.routes(G, { ...base, scu: 30 })[0]; a.equal(x.scu, 24); a.equal(Haul.at(G, 'Iron', 1).b, 16);
+  a.equal(Haul.whole({ ship: { b: 4, scu: 40 } }, Haul.at(G, 'Iron', 1), 30), 0); a.equal(Haul.boxOf({ box: 1, ship: { b: 32 } }, Haul.at(G, 'Iron', 1)), 8);
+}
+console.log('stock and crates OK');

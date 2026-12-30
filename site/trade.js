@@ -12,9 +12,11 @@
     for (const j of T.jumps) if (j[1] === a.s && j[3] !== b.s) for (const k of T.jumps) if (k[1] === j[3] && k[3] === b.s) one.push({ legs: [gm(T, a.o, j[0]), gm(T, j[2], k[0]), gm(T, k[2], b.o)], via: [j[3]], gates: 2 });
     const cost = p => p.legs.reduce((x, y) => x + y, 0) + p.gates * 60; return one.sort((x, y) => cost(x) - cost(y))[0] || null;
   }
+  // a shop as it sells one good: b the biggest crate of it there, c the smallest
+  const lot = (T, row) => ({ ...T.terms[row[0]], b: Math.min(T.terms[row[0]].b || 32, row[9] || 32), c: row[8] || 1 }), at = (T, name, id) => { const r = T.goods[name].buy.find(x => x[0] === +id); return r ? lot(T, r) : T.terms[id]; };
   // minutes: buying, loading, flying, unloading with the sale
   // o.scu: how much of the hold to use, o.box: the crate size picked (0 = any mix); a place with smaller crates gives its biggest
-  const holdOf = o => Math.min(o.ship.scu, o.scu > 0 ? o.scu : Infinity), boxOf = (o, A) => o.box ? Math.min(o.box, o.ship.b, A.b) : 0, whole = (o, A, q) => { const n = boxOf(o, A); return Math.floor(n ? q - q % n : q); };
+  const holdOf = o => Math.min(o.ship.scu, o.scu > 0 ? o.scu : Infinity), boxOf = (o, A) => o.box ? Math.max(Math.min(o.box, o.ship.b, A.b), A.c || 1) : 0, whole = (o, A, q) => { if (A.c > o.ship.b) return 0; const n = boxOf(o, A) || A.c || 1; return Math.floor(n ? q - q % n : q); };
   function time(T, ship, a, b, scu, pace = 1, box = 0) {
     const p = path(T, a, b); if (!p) return null;
     const work = t => 2 + crates(scu, Math.min(ship.b, t.b, box || 32)).reduce((x, [s, n]) => x + n * perCrate(s), 0) / 60 * (t.a ? 1 : 2) * pace;
@@ -33,7 +35,7 @@
     for (const [name, good] of Object.entries(T.goods)) {
       if (good.x && o.legal !== false) continue;
       for (const b of good.buy) {
-        const A = T.terms[b[0]]; if (!A || !o.from(A) || !b[3] || (o.ship.d && !A.d)) continue; let best = null, others = [];
+        const A = T.terms[b[0]] && lot(T, b); if (!A || !o.from(A) || !b[3] || (o.ship.d && !A.d)) continue; let best = null, others = [];
         for (const s of good.sell) {
           const B = T.terms[s[0]]; if (!B || s[0] === b[0] || s[1] <= b[1] || s[4] === 7 || !o.to(B) || (o.ship.d && !B.d)) continue;
           const scu = whole(o, A, Math.min(holdOf(o), b[3], o.money / b[1], s[3] || Infinity)); if (scu < 1) continue;
@@ -61,7 +63,7 @@
       const A = T.terms[b[0]]; if (!A || !o.from(A)) continue;
       const all = buyers(T, o, good, A).map(s => { const p = path(T, A, T.terms[s[0]]); return p && { id: s[0], price: s[1], want: s[3], risk: risk(A, T.terms[s[0]], p.via, { ...good, x: 0 }) }; }).filter(Boolean).sort((x, y) => y.price - x.price);
       const calm = all.find(x => RK[x.risk.level] <= cap), best = calm && (calm.price > b[1] || !(all[0].price > b[1])) ? calm : all[0] || null;
-      out.push({ key: name + '~' + b[0], name, id: b[0], price: b[1], stock: b[3] || 0, at: b[2], x: !!good.x, me: !!b.me, best, gain: best ? best.price - b[1] : null });
+      out.push({ key: name + '~' + b[0], name, id: b[0], price: b[1], stock: b[3] || 0, at: b[2], x: !!good.x, me: !!b.me, est: !!b.est, last: b.last, best, gain: best ? best.price - b[1] : null });
     }
     return out.sort((a, b) => !!b.stock - !!a.stock || (b.gain ?? -1e12) - (a.gain ?? -1e12));
   }
@@ -83,11 +85,11 @@
       const can = goods.map(x => { const s = buyers(T, o, T.goods[x.name], T.terms[x.id]).filter(r => spotOf(T.terms[r[0]]) === spot).sort((a, b) => b[1] - a[1])[0]; return s && s[1] > x.price ? { x, gain: s[1] - x.price, max: Math.min(x.stock, s[3] || Infinity) } : null; }).filter(Boolean);
       for (const w of [1, .85, .6, .35, .1, 0]) {
         let room = holdOf(o), cash = o.money; const cart = [], took = {};
-        for (const c of [...can].sort((a, b) => b.gain / (w / o.ship.scu + (1 - w) * b.x.price / o.money) - a.gain / (w / o.ship.scu + (1 - w) * a.x.price / o.money))) { const q = whole(o, T.terms[c.x.id], Math.min(c.max - (took[c.x.name] || 0), room, cash / c.x.price)); if (q < 1) continue; cart.push({ name: c.x.name, id: c.x.id, price: c.x.price, q }); took[c.x.name] = (took[c.x.name] || 0) + q; room -= q; cash -= q * c.x.price; }
+        for (const c of [...can].sort((a, b) => b.gain / (w / o.ship.scu + (1 - w) * b.x.price / o.money) - a.gain / (w / o.ship.scu + (1 - w) * a.x.price / o.money))) { const q = whole(o, at(T, c.x.name, c.x.id), Math.min(c.max - (took[c.x.name] || 0), room, cash / c.x.price)); if (q < 1) continue; cart.push({ name: c.x.name, id: c.x.id, price: c.x.price, q }); took[c.x.name] = (took[c.x.name] || 0) + q; room -= q; cash -= q * c.x.price; }
         const d = drops(T, { ...o, to: x => spotOf(x) === spot }, cart)[0]; if (d && !d.out && d.profit > 0 && (!best || d[key] > best.d[key])) best = { cart, d };
       }
     }
     return best ? best.cart : [];
   }
-  g.Haul = { sellers, SIZES, holdOf, boxOf, whole, shelf, drops, fill, routes, time, risk, path, crates };
+  g.Haul = { at, sellers, SIZES, holdOf, boxOf, whole, shelf, drops, fill, routes, time, risk, path, crates };
 })(typeof window === 'undefined' ? module.exports : window);
