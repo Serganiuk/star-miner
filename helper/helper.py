@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """SC Helper (once Star Miner): reads Star Citizen's official local telemetry (5.0+)
 and hands it to the web app. It never looks at the screen. Read-only: it never sends actions to the game."""
-import gzip, hmac, ipaddress, json, mimetypes, os, secrets, socket, sys, threading, time, urllib.request
+import gzip
+import hashlib, hmac, ipaddress, json, mimetypes, os, secrets, socket, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
@@ -229,7 +230,7 @@ class Web(BaseHTTPRequestHandler):
         super().setup()
         self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
-    def reply(self, code, body=b"", ctype="application/json", keep="no-store"):
+    def reply(self, code, body=b"", ctype="application/json", keep="no-store", tag=""):
         packed = len(body) > 2000 and not ctype.startswith("image/") and "gzip" in (self.headers.get("Accept-Encoding") or "")
         if packed:
             body = gzip.compress(body, 5)
@@ -242,6 +243,8 @@ class Web(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", keep)
+        if tag:
+            self.send_header("ETag", tag)
         if packed:
             self.send_header("Content-Encoding", "gzip")
         if code == 200 and "k=" in urlsplit(self.path).query:
@@ -383,7 +386,12 @@ class Web(BaseHTTPRequestHandler):
             body = f.read()
             if path == "/manifest.webmanifest":  # the Home Screen icon keeps the key
                 body = json.dumps({**json.loads(body), "start_url": f"./?k={self.key}"}).encode()
-            self.reply(200, body, mimetypes.guess_type(full)[0] or "application/octet-stream", "private, max-age=86400" if path.startswith(("/img/", "/icon")) else "no-store")
+            kind = mimetypes.guess_type(full)[0] or "application/octet-stream"
+            if not path.startswith(("/img/", "/icon")):
+                return self.reply(200, body, kind)
+            tag = f'"{hashlib.md5(body).hexdigest()}"'  # the device keeps the picture but asks each time whether it is still the same one
+            same = self.headers.get("If-None-Match") == tag
+            self.reply(304 if same else 200, b"" if same else body, kind, "private, no-cache", tag)
 
 
 def lan_ip():

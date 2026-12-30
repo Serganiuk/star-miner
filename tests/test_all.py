@@ -109,7 +109,7 @@ import http.client
 hc=http.client.HTTPConnection("127.0.0.1",port,timeout=5);t0=time_=__import__("time").time()
 for i in range(30): hc.request("GET","/live");assert hc.getresponse().read()
 hc.request("GET","/data/db.json",headers={"Accept-Encoding":"gzip"});z=hc.getresponse();b=z.read();assert z.getheader("Content-Encoding")=="gzip"
-hc.request("GET","/img/r-gold.webp");z=hc.getresponse();z.read();assert "max-age" in z.getheader("Cache-Control")
+hc.request("GET","/img/r-gold.webp");z=hc.getresponse();z.read();assert z.getheader("Cache-Control")=="private, no-cache" and z.getheader("ETag");hc.request("GET","/img/r-gold.webp",headers={"If-None-Match":z.getheader("ETag")});z=hc.getresponse();assert z.status==304 and not z.read()
 assert req("127.0.0.1","/live")[2].find(b'"now"')>0 and __import__("time").time()-t0<3
 if not ip.startswith("127."): helper.live["show"]["lan"]=True;assert req(ip,"/icon-192.png")[0]==200 and req(ip,"/index.html")[0]==403
 print("iPad speed OK")
