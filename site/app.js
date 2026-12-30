@@ -428,6 +428,7 @@ function vMenu() {
 }
 const ready = () => db && db.prices && db.mining && db.gear;
 function draw(keep) {
+  if (keep && S.drag) { S.late = true; return; } S.drag = S.late = false; // a slider under the finger is never taken away
   if (TABS.includes(S.tab) && S.tab !== 'live' && !on(S.tab)) Object.assign(S, { tab: 'live', ore: null, loc: null }); if (TRADE.includes(S.tab)) S.mode = 'trade'; else if (TABS.includes(S.tab)) S.mode = 'mine'; document.body.dataset.tab = S.tab; document.title = t('brand');
   document.documentElement.lang = lang; document.body.classList.toggle('stars', !db || fx()); const act = document.activeElement, id = act && (act.id || act.dataset?.c || act.dataset?.h), y = scrollY;
   $('#tabs').hidden = S.tab === 'home'; $('.brand').textContent = t('brand'); $('#mode').hidden = S.tab === 'home'; $('#mode').innerHTML = `<i>⇄</i> ${t(S.mode === 'trade' ? 'mMine' : 'mTrade')}`; $('#mode').dataset.v = S.mode === 'trade' ? 'mine' : 'trade';
