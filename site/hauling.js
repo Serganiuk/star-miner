@@ -53,7 +53,7 @@ function seek(items, q) { // the closest way of matching that finds anything win
 }
 function choices(key) {
   if (key === 'ship') return D().ships.map(s => ({ v: s.n, l: s.n, sub: `${n0(s.scu)} SCU`, hay: `${s.n} ${s.f || ''}` }));
-  const me = key === 'from', here = me ? shopsHere(L.data) : null, out = me ? [{ v: 'me', l: here ? `${t('hMe')}: ${here.name}` : t('hMeNo'), sub: '', hay: '' }] : []; out.push({ v: '', l: t(me ? 'hAny' : 'hAnyTo'), sub: '', hay: '' });
+  const me = key === 'from', here = me ? shopsHere(L.data) : null, out = me && (local() || here) ? [{ v: 'me', l: here ? `${t('hMe')}: ${here.name}` : t('hMeNo'), sub: '', hay: '' }] : []; out.push({ v: '', l: t(me ? 'hAny' : 'hAnyTo'), sub: '', hay: '' });
   for (const [s, l] of placesOf()) { out.push({ v: 's:' + s, l: `${s}: ${t('hAll').toLowerCase()}`, sub: '', hay: s, head: s }); for (const x of l) out.push({ v: 'p:' + x.s + '|' + x.l, l: x.l, sub: [t(placeKind(x)[0]), x.m || x.p].filter((y, i, q) => y && y !== x.l && q.indexOf(y) === i).join(', '), pic: placeKind(x)[1], hay: [x.l, x.n, x.sh, x.p, x.m, x.on, x.s, t(placeKind(x)[0])].join(' ') }); }
   return out;
 }

@@ -274,6 +274,7 @@ class Web(BaseHTTPRequestHandler):
                         body = r.read()
                     if json.loads(body).get("mining"):
                         Web.cache = (time.time(), body)
+                        live["web"] = url.startswith(cls.site_url)  # the page itself is on the internet: its link can be shared
                         break
                 except Exception:
                     continue
