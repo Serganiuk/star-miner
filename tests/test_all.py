@@ -31,6 +31,7 @@ def broken(u):
     if "star-citizen.wiki" in u: raise OSError("down")
     return get(u)
 assert update.main(broken,out)==0; d2=json.load(open(out)); assert d2["mining"]==d["mining"] and not d2["sources"]["mining"]["ok"] and d2["sources"]["mining"]["version"]
+assert d2["sources"]["trade"]["ok"] and d2["trade"]["ships"]==d["trade"]["ships"], d2["sources"]["trade"]  # hauling prices do not wait for the Wiki
 def down(u): raise OSError("down")
 assert update.main(down,out)==1 and json.load(open(out))["prices"]==d2["prices"]
 update.main(get,out)

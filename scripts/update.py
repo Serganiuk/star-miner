@@ -227,7 +227,7 @@ def cross_check(prices, get, now=None):
 SYSTEMS = {"Stanton": 68, "Pyro": 64, "Nyx": 55}
 
 
-def build_trade(get, now=None):
+def build_trade(get, now=None, ships=None):
     """Everything for hauling: what is sold where and for how much, distances, jump points, cargo ships."""
     now = now or datetime.now(timezone.utc)
     goods, comm = {}, {}
@@ -292,8 +292,15 @@ def build_trade(get, now=None):
             a, b, far = d["id_orbit_origin"], d["id_orbit_destination"], num(d.get("distance"), 0) or 0
             if a in orbits and b in orbits and far > 0:
                 dist[f"{min(a, b)}-{max(a, b)}"] = round(far, 1)
-    drive = {}
-    for v in wiki_all("vehicles", get, **{"page[size]": 50}):
+    drive, known = {}, ships
+    try:
+        craft = wiki_all("vehicles", get, **{"page[size]": 50})
+    except Exception as e:  # the Wiki only gives the speed of the ships: without it the last list of ships serves, the prices must not wait
+        if not known:
+            raise
+        craft = []
+        print("Wiki is off, the ships stay as they were:", repr(e), file=sys.stderr)
+    for v in craft:
         q = v.get("quantum") or {}
         name = re.sub(r"^misc ", "", (v.get("name") or "").lower())  # UEX leaves the maker out
         drive.setdefault(name, None)
@@ -310,6 +317,8 @@ def build_trade(get, now=None):
         q = drive.get(name) or {"S": [.19, 5], "M": [.28, 7]}.get(v.get("pad_type"), [.53, 9])
         boxes = [int(x) for x in re.findall(r"\d+", str(v.get("container_sizes") or ""))]
         ships.append({"n": v["name"], "f": v.get("company_name") or "", "scu": round(num(v["scu"])), "b": max(boxes) if boxes else 32, "d": int(v.get("is_loading_dock") or 0), "q": q[0], "sp": q[1], "g": int(name not in drive)})
+    if not craft:
+        ships = known
     if len(ships) < 20 or not dist:
         raise RuntimeError("no ships or distances")
     return {"terms": terms, "goods": out, "dist": dist, "jumps": jumps, "ships": sorted(ships, key=lambda x: x["n"]), "found": found, "deck": deck}
@@ -518,7 +527,7 @@ def main(get=fetch, out=OUT, auto=False):
         if url not in kept:
             kept[url] = ask(url)
         return json.loads(json.dumps(kept[url]))
-    for key, fn in (("prices", build_prices), ("mining", lambda g: build_mining(g, db.get("mining"))), ("gear", build_gear), ("trade", build_trade)):
+    for key, fn in (("prices", build_prices), ("mining", lambda g: build_mining(g, db.get("mining"))), ("gear", build_gear), ("trade", lambda g: build_trade(g, ships=(db.get("trade") or {}).get("ships")))):
         if auto and key in ("mining", "gear") and not old_enough(db["sources"].get(key), now):
             continue
         try:
