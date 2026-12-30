@@ -6,7 +6,7 @@
 
 ## Права
 
-© 2026 Serganiuk. Усі права захищено: див. [LICENSE](LICENSE). Чужі дані й бібліотеки: [NOTICE.md](NOTICE.md).
+© 2026 SC Helper. Усі права захищено: див. [LICENSE](LICENSE). Чужі дані й бібліотеки: [NOTICE.md](NOTICE.md).
 
 Кнопка «Підтримати» з'явиться, коли в `site/support.json` буде адреса сторінки донатів.
 

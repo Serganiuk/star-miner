@@ -511,7 +511,7 @@ def window(cfg, address):
     if support_url():
         tk.Button(foot, text="♥  Підтримати автора", bg=SEL, fg=ORE, activebackground=SEL, activeforeground=ORE, relief="flat", font=("Segoe UI", 11), padx=12, pady=6,
                   command=lambda: webbrowser.open(support_url())).pack(anchor="w", pady=(0, 10))
-    text("© 2026 Serganiuk. Усі права захищено.\nНеофіційна програма фанатів Star Citizen.", 9, DIM, foot).pack(anchor="w")
+    text("© 2026 SC Helper. Усі права захищено.\nНеофіційна програма фанатів Star Citizen.", 9, DIM, foot).pack(anchor="w")
 
     look.dark_title(root)
 
@@ -601,7 +601,7 @@ def trouble(text):
 def main():
     if os.name == "nt":
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Serganiuk.StarMiner")  # its own icon on the taskbar
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SCHelper.StarMiner")  # its own icon on the taskbar
         ctypes.windll.shcore.SetProcessDpiAwareness(2)  # before any window: true pixels on scaled 2K and 4K screens
     if "--selftest" in sys.argv:
         import grpc, qrcode, tkinter  # noqa: F401 - must be in the package
