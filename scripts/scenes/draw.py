@@ -17,7 +17,7 @@ def main(names):
         if n in HERO:
             w, h, out = HERO[n]
             subprocess.run([exe, n, str(w), str(h), '110', raw], check=True, stderr=subprocess.DEVNULL)
-            Image.fromarray(post.finish(raw, w, h, out)).save(os.path.join(OUT, n.replace('hero', 'opening-2') + '.webp'), quality=84, method=6); print(n, flush=True); continue
+            Image.fromarray(post.finish(raw, w, h, out)).save(os.path.join(OUT, n.replace('hero', 'opening-3') + '.webp'), quality=84, method=6); print(n, flush=True); continue
         crate = n.startswith('crate-'); w, h, spp = (640, 600, 260) if crate else (1056, 704, 70 if n == 'city-orison' else 130 if n.startswith(('lag', 'orbit', 'gate', 'aster', 'city')) else 48)
         subprocess.run([exe, n, str(w), str(h), str(spp), raw], check=True, stderr=subprocess.DEVNULL)
         if crate: im = Image.fromarray(post.finish(raw, w, h, 320, alpha=True), 'RGBA')
