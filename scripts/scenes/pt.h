@@ -1,5 +1,6 @@
 // A small path tracer: triangles, BVH, sun + sky + lamps, rough and glossy materials, thin air. Only for drawing the pictures of places.
 #pragma once
+#include <array>
 #include <vector>
 #include <cmath>
 #include <cstdint>
@@ -24,7 +25,7 @@ inline float fbm(V p,int o,int s=0){float r=0,a=.5,t=0;for(int i=0;i<o;i++){r+=a
 inline float ridge(V p,int o,int s=0){float r=0,a=.5,t=0,w=1;for(int i=0;i<o;i++){float n=1-fabsf(ns(p,s+i)*2-1);n*=n*w;w=clampf(n*1.6f);r+=a*n;t+=a;a*=.5;p=p*2.05f+V(2.3,4.1,1.9);}return r/t;}
 struct Rng{uint64_t s;float operator()(){s=s*6364136223846793005ULL+1442695040888963407ULL;uint32_t x=((s>>18)^s)>>27,r=s>>59;x=(x>>r)|(x<<((-r)&31));return (x>>8)*(1.f/16777216.f);}};
 enum {HULL,PLAIN,WINDOWS,GLOW,GROUND,ROCK,SOLAR,DOME,PORTAL,RUST,PAINT,PAD,CONCRETE};
-struct Mat{int t;V c;float rough=.5,metal=0,k=1,lit=.5;}; // k: size of panels or windows, lit: share of lit windows or strength of a glow
+struct Mat{int t;V c;float rough=.5,metal=0,k=1,lit=.5;int fr=-1;}; // k: size of panels or windows, lit: share of lit windows or strength of a glow
 struct Tri{V a,e1,e2,na,nb,nc;uint16_t m;uint8_t smooth;};
 struct M34{V x{1,0,0},y{0,1,0},z{0,0,1},o; V pt(V p)const{return o+x*p.x+y*p.y+z*p.z;} V dir(V p)const{return x*p.x+y*p.y+z*p.z;} M34 at(V p)const{M34 r=*this;r.o=pt(p);return r;}
  M34 ry(float a)const{M34 r=*this;float c=cosf(a),s=sinf(a);r.x=x*c-z*s;r.z=x*s+z*c;return r;} M34 rx(float a)const{M34 r=*this;float c=cosf(a),s=sinf(a);r.y=y*c+z*s;r.z=z*c-y*s;return r;} M34 rz(float a)const{M34 r=*this;float c=cosf(a),s=sinf(a);r.x=x*c+y*s;r.y=y*c-x*s;return r;}};
@@ -32,7 +33,7 @@ struct Node{V lo,hi;int l,n;};
 struct Lamp{V p,c;};
 struct Hit{float t=1e30f;int i=-1;float u,v;};
 struct Scene{
- vector<Tri> T;vector<Mat> M;vector<Node> N;vector<Lamp> L;
+ vector<M34> F;vector<Tri> T;vector<Mat> M;vector<Node> N;vector<Lamp> L;
  int mat(Mat m){M.push_back(m);return M.size()-1;}
  void tri(V a,V b,V c,int m){V n=norm(cross(b-a,c-a));T.push_back({a,b-a,c-a,n,n,n,(uint16_t)m,0});}
  void tris(V a,V b,V c,V na,V nb,V nc,int m){T.push_back({a,b-a,c-a,na,nb,nc,(uint16_t)m,1});}
@@ -42,6 +43,11 @@ struct Scene{
   for(int s=-1;s<=1;s+=2){auto q=[&](V a,V b,V c,V d){if(s>0)quad(a,b,c,d,m);else quad(d,c,b,a,m);};q(P(0,s,-1,-1),P(0,s,1,-1),P(0,s,1,1),P(0,s,-1,1));q(P(1,-1,s,-1),P(1,-1,s,1),P(1,1,s,1),P(1,1,s,-1));q(P(2,-1,-1,s),P(2,1,-1,s),P(2,1,1,s),P(2,-1,1,s));}
   if(bev<=0)return;auto Q=[&](V a,V b,V c,V d){V n=cross(b-a,c-a),o=(a+b+c+d)/4-f.o;if(dot(n,o)<0)quad(d,c,b,a,m);else quad(a,b,c,d,m);};
   for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){Q(P(0,a,b,-1),P(0,a,b,1),P(1,a,b,1),P(1,a,b,-1));Q(P(0,a,-1,b),P(0,a,1,b),P(2,a,1,b),P(2,a,-1,b));Q(P(1,-1,a,b),P(1,1,a,b),P(2,1,a,b),P(2,-1,a,b));for(int c=-1;c<=1;c+=2){V p=P(0,a,b,c),q=P(1,a,b,c),r=P(2,a,b,c);if(dot(cross(q-p,r-p),(p+q+r)/3-f.o)<0)tri(p,r,q,m);else tri(p,q,r,m);}}}
+ // a hull drawn through sections {z, half width, half height, y, squareness}
+ void loft(M34 f,vector<array<float,5>> s,int m,int n=72,int sub=5){vector<array<float,5>> q;int K=s.size();for(int i=0;i+1<K;i++){auto&a=s[max(0,i-1)],&b=s[i],&c=s[i+1],&d=s[min(K-1,i+2)];for(int j=0;j<sub;j++){float t=(float)j/sub;array<float,5> r;for(int k=0;k<5;k++){float u=(c[k]-a[k])*.5f,v=(d[k]-b[k])*.5f;if(k==0||i==0||i==K-2||c[0]-b[0]<.7f)r[k]=b[k]+(c[k]-b[k])*t;else r[k]=b[k]*(2*t*t*t-3*t*t+1)+u*(t*t*t-2*t*t+t)+c[k]*(3*t*t-2*t*t*t)+v*(t*t*t-t*t);}q.push_back(r);}}q.push_back(s[K-1]);int R=q.size();
+  vector<V> P,N0;for(auto&r:q)for(int i=0;i<=n;i++){float a=6.2831853f*(i%n)/n,c=cosf(a),e=sinf(a),p=2/r[4];P.push_back(f.pt(V(r[1]*copysignf(powf(fabsf(c),p),c),r[3]+r[2]*copysignf(powf(fabsf(e),p),e),r[0])));}N0.assign(P.size(),V());auto I=[&](int j,int i){return j*(n+1)+(i%n);};
+  for(int pass=0;pass<2;pass++)for(int j=0;j+1<R;j++)for(int i=0;i<n;i++){int a=I(j,i),b=I(j,i+1),c=I(j+1,i+1),d=I(j+1,i);if(!pass){V g=norm(cross(P[b]-P[a],P[d]-P[a])+cross(P[c]-P[b],P[d]-P[b]));V o=f.pt(V(0,q[j][3],q[j][0]));if(dot(g,(P[a]+P[c])*.5f-o)<0)g=-g;for(int k:{a,b,c,d})N0[k]+=g;}else{V na=norm(N0[a]),nb=norm(N0[b]),nc=norm(N0[c]),nd=norm(N0[d]);tris(P[a],P[b],P[c],na,nb,nc,m);tris(P[a],P[c],P[d],na,nc,nd,m);}}
+  for(int e=0;e<2;e++){int j=e?R-1:0;V o=f.pt(V(0,q[j][3],q[j][0]));for(int i=0;i<n;i++)tri(o,P[I(j,i)],P[I(j,i+1)],m);}}
  // profile turned around the y axis: (radius, height) pairs
  void lathe(M34 f,vector<pair<float,float>> p,int n,int m,float a0=0,float a1=6.2831853f,bool sm=true){for(int i=0;i<n;i++){float A=a0+(a1-a0)*i/n,B=a0+(a1-a0)*(i+1)/n;V ca(cosf(A),0,sinf(A)),cb(cosf(B),0,sinf(B));for(size_t j=0;j+1<p.size();j++){auto[r0,y0]=p[j];auto[r1,y1]=p[j+1];if(r0==r1&&y0==y1)continue;float dr=r1-r0,dy=y1-y0,l=hypotf(dr,dy);V na=f.dir(norm(ca*dy+V(0,-dr,0))),nb=f.dir(norm(cb*dy+V(0,-dr,0)));V a=f.pt(ca*r0+V(0,y0,0)),b=f.pt(cb*r0+V(0,y0,0)),c=f.pt(cb*r1+V(0,y1,0)),d=f.pt(ca*r1+V(0,y1,0));if(l<=0)continue;if(!sm)na=nb=norm(na+nb);if(r0>1e-6)tris(a,c,b,na,nb,nb,m);if(r1>1e-6)tris(a,d,c,na,na,nb,m);}}}
  void cyl(M34 f,float r,float h,int m,int n=28){float b=min(r,h)*.1f;lathe(f,{{0,-h},{r-b,-h},{r,-h+b},{r,h-b},{r-b,h},{0,h}},n,m);}

@@ -49,6 +49,11 @@
   // ---- a mixed load from one place. o: as in routes, from picks the terminals of that place
   const RK = { low: 0, mid: 1, high: 2 }, spotOf = x => x.s + '|' + x.l;
   const buyers = (T, o, good, a) => good.sell.filter(s => { const B = T.terms[s[0]]; return B && s[4] !== 7 && spotOf(B) !== spotOf(a) && o.to(B) && !(o.ship.d && !B.d); });
+  // every buyer of one good for somebody who loads it at terminal a, the best price first
+  function sellers(T, o, name, a, price) {
+    const A = T.terms[a], good = T.goods[name], best = new Map(); for (const s of buyers(T, o, good, A)) { const k = spotOf(T.terms[s[0]]); if (!best.has(k) || best.get(k)[1] < s[1]) best.set(k, s); }
+    return [...best.values()].map(s => { const B = T.terms[s[0]], p = path(T, A, B); return p && { id: s[0], price: s[1], at: s[2], want: s[3], me: !!s.me, gain: s[1] - price, risk: risk(A, B, p.via, { ...good, x: 0 }) }; }).filter(Boolean).sort((x, y) => y.price - x.price);
+  }
   // everything the place sells, with the best buyer of each good: the calm ones first, the dangerous only when nobody else pays more than it costs
   function shelf(T, o) {
     const out = [], cap = RK[o.risk] ?? 2;
@@ -84,11 +89,5 @@
     }
     return best ? best.cart : [];
   }
-  // the whole system at a glance, the goods that fill a 700 SCU hold best first: the cheapest place to buy and the dearest place to sell, no ship and no budget
-  function overview(T, system, legal = true) {
-    const out = [], here = r => T.terms[r[0]] && T.terms[r[0]].s === system;
-    for (const [name, good] of Object.entries(T.goods)) { if (good.x && legal) continue; const buy = good.buy.filter(r => here(r) && r[3]).sort((a, b) => a[1] - b[1])[0], sells = good.sell.filter(r => r[4] !== 7).sort((a, b) => b[1] - a[1]), sell = sells.find(here), far = sells[0]; if (!buy || !sell || sell[1] <= buy[1]) { if (buy && far && far[1] > buy[1]) out.push({ name, buy, sell: null, far, gain: 0, load: 0, pct: 0 }); continue; } out.push({ name, buy, sell, far: far[1] > sell[1] * 1.03 ? far : null, gain: sell[1] - buy[1], load: (sell[1] - buy[1]) * Math.min(buy[3], sell[3] || Infinity, 700), pct: (sell[1] / buy[1] - 1) * 100 }); }
-    return out.sort((a, b) => !!b.sell - !!a.sell || b.load - a.load);
-  }
-  g.Haul = { SIZES, holdOf, boxOf, whole, shelf, drops, fill, routes, overview, time, risk, path, crates };
+  g.Haul = { sellers, SIZES, holdOf, boxOf, whole, shelf, drops, fill, routes, time, risk, path, crates };
 })(typeof window === 'undefined' ? module.exports : window);

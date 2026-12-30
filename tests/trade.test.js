@@ -9,7 +9,7 @@ near(r[0].t.all, r[0].t.buy + r[0].t.load + r[0].t.fly + r[0].t.unload, 1e-9); n
 r = Haul.routes(T, { ...base, money: 1000 }); a.equal(r[0].scu, 10); a.equal(r[0].cost, 1000);
 a.equal(Haul.routes(T, { ...base, to: t => t.s === 'Pyro', risk: 'mid' }).length, 0); a.equal(Haul.routes(T, { ...base, legal: false }).length, 2);
 a.equal(Haul.routes(T, { ...base, ship: { ...C2, d: 1 } }).length, 0); // a Hull C needs loading docks
-a.equal(Haul.overview(T, 'Stanton')[0].gain, 50); a.equal(Haul.overview(T, 'Stanton')[0].far[0], 3);
+a.deepEqual(Haul.sellers(T, base, 'Gold', 1, 100).map(x => [x.id, x.gain, x.risk.level]), [[3, 100, 'high'], [2, 50, 'low']]);
 { // a mixed load: everything is listed, also what brings nothing or is out of stock
   const G = { ...T, goods: { ...T.goods, Tin: { buy: [[1, 50, 0, 40, 7]], sell: [[2, 80, 0, 0, 1]] }, Junk: { buy: [[1, 9, 0, 5, 7]], sell: [[2, 5, 0, 0, 1]] }, Gone: { buy: [[1, 9, 0, 0, 1]], sell: [] } } }, o = { ...base, from: x => x === G.terms[1], ship: { ...C2, scu: 520 }, risk: 'mid' }, s = Haul.shelf(G, o);
   a.equal(s.length, 5); a.equal(s[4].name, 'Gone'); a.equal(s.find(x => x.name === 'Junk').gain, -4); a.equal(s.find(x => x.name === 'Gold').best.id, 2); // Pyro pays more but is dangerous

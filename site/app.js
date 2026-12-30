@@ -33,7 +33,7 @@ const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || TICO
 const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 let lang = store.get('lang', (navigator.language || '').startsWith('en') ? 'en' : 'uk'), db = null, loadErr = false, installEvt = null, installHelp = false, message = '';
-let S = { mode: 'mine', tab:'home', q:'', method:'', ore:null, loc:null, locq:'', sys:'Stanton', locore:'', gear:'lasers', ct:'build', all:{} };
+let S = { mloc:'', mode: 'mine', tab:'home', q:'', method:'', ore:null, loc:null, locq:'', sys:'Stanton', locore:'', gear:'lasers', ct:'build', all:{} };
 let C = Object.assign({ mass:'', res:'', inst:'', ship:'Prospector', heads:1, laser:'', mods:['','',''], gad:'', parts:[{k:'',pct:'',scu:''}], vscu:'', rk:'', rscu:'32', ry:'50', rt:'', rcost:'0', income:'', costs:'', hours:'', people:'1' }, store.get('calc', {}));
 let L = { on: store.get('live', false), data: null, timer: 0 };
 const t = k => T[lang][k] || k, n0 = x => Math.round(x).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US'), n1 = x => Number(x).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US', { maximumFractionDigits: 1 });
@@ -434,9 +434,9 @@ function draw(keep) {
   $('#tabs').innerHTML = (S.mode === 'trade' ? TRADE : TABS).filter(x => x === 'live' || on(x)).map(x => `<button data-act="tab" data-v="${x}" ${S.tab === x ? 'aria-current="page"' : ''}>${icon(x)}<span>${t(x)}</span></button>`).join('');
   $('#lang').textContent = lang === 'uk' ? 'EN' : 'УКР'; $('#refresh').textContent = '↻'; $('#refresh').setAttribute('aria-label', t('refresh')); $('#awake').textContent = '☀'; $('#awake').setAttribute('aria-label', t('awake')); $('#awake').title = t('awake'); $('#awake').setAttribute('aria-pressed', Awake.on ? 'true' : 'false'); $('#menu').textContent = '☰'; $('#menu').setAttribute('aria-label', t('settings'));
   $('#fresh').textContent = db && db.updated ? `${t('updated')} ${new Date(db.updated).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}${db.game ? `, ${t('patch')} ${db.game}` : ''}` : '';
-  const kept = new Map([...document.querySelectorAll('#view canvas')].map(c => [c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || '') + (c.dataset.sky || ''), c]));
+  const kept = new Map([...document.querySelectorAll('#view canvas')].map(c => [c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || ''), c]));
   $('#view').innerHTML = S.tab === 'menu' ? vMenu() : S.tab === 'home' ? vHome() : !ready() || (TRADE.includes(S.tab) && !db.trade) ? `<p>${t(loadErr ? 'loaderr' : 'nodata')}</p>` : { rocks: vRocks, places: vPlaces, calc: vCalc, gear: vGear, live: vLive, refinery: vRefinery, history: vHistory, routes: vRoutes, market: vMarket, goods: vGoods, runs: vRuns }[S.tab]();
-  document.querySelectorAll('#view canvas').forEach(c => { const o = kept.get(c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || '') + (c.dataset.sky || '')); if (o) { Object.assign(o.dataset, { ...c.dataset }); c.replaceWith(o); } }); // moving pictures go on without a blink
+  document.querySelectorAll('#view canvas').forEach(c => { const o = kept.get(c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || '')); if (o) { Object.assign(o.dataset, { ...c.dataset }); c.replaceWith(o); } }); // moving pictures go on without a blink
   document.documentElement.style.setProperty('--hh', $('header').offsetHeight + 'px'); if (keep) { scrollTo(0, y); if (id) { const e = document.getElementById(id) || document.querySelector(`[data-c="${id}"],[data-h="${id}"]`); if (e && !e.matches('select')) e.focus(); } } else scrollTo(0, 0);
 }
 function push() { history.pushState({ ...S, all: {} }, ''); }

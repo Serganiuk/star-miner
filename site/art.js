@@ -126,7 +126,7 @@
   const thumb = (k, isGem) => have.has('r-' + slug(k)) ? `img/r-${slug(k)}.webp` : memo('r' + k, () => drawOre(k, isGem));
   const placeId = (n, t) => /planet|moon/i.test(t || '') ? 'p-' + slug(n) : 'a-' + hash(n) % 8;
   const place = (n, t) => have.has(placeId(n, t)) ? `img/${placeId(n, t)}.webp` : memo('p' + n + t, () => drawPlace(n, t));
-  // ---- moving pictures: canvas[data-rock] and canvas[data-sky]
+  // ---- moving pictures: canvas[data-rock]
   const calm = matchMedia('(prefers-reduced-motion: reduce)'); let last = 0, bits = [], level = 1, avg = 16, since = 0;
   const PACE = /^(localhost|127\.)/.test(location.hostname) ? 30 : 14; // on the PC that runs the game: half the pace, more left for the game
   function size(cv2) { const s = cv2.clientWidth, d = Math.min([1.75, 1.25, 1, .7][level], devicePixelRatio || 1), px = Math.round(s * d); if (cv2.width !== px || cv2.height !== px) cv2.width = cv2.height = px; return [s, d, px]; }
@@ -144,69 +144,9 @@
     bits = bits.filter(b => (b.l -= dt * b.k) > 0); for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= .985; b.vy = b.vy * .985 + (b.dust ? -s * .02 : s * .25) * dt; if (b.dust) { const q = b.r * (2.2 - b.l), h = c.createRadialGradient(x + b.x, y + b.y, 0, x + b.x, y + b.y, q); h.addColorStop(0, `rgba(190,140,100,${.13 * b.l})`); h.addColorStop(1, 'rgba(190,140,100,0)'); c.fillStyle = h; c.fillRect(x + b.x - q, y + b.y - q, q * 2, q * 2); } else { c.strokeStyle = `rgba(255,${120 + 125 * b.l | 0},${40 + 130 * b.l * b.l | 0},${b.l})`; c.lineWidth = 1.1; c.beginPath(); c.moveTo(x + b.x, y + b.y); c.lineTo(x + b.x - b.vx * .022, y + b.y - b.vy * .022); c.stroke(); } }
     c.globalCompositeOperation = 'source-over';
   }
-  const views = new WeakMap(), far = [], sheet = (w, h) => { const x = document.createElement('canvas'); x.width = Math.max(1, Math.round(w)); x.height = Math.max(1, Math.round(h)); return x; };
-  let deep = null;
-  function space() { // gas, stars and the glow of the sun, painted once
-    if (deep) return deep; const w = 220, h = 124, a = sheet(w, h), c = a.getContext('2d'), im = c.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const u = x / w * 3.1, v = y / h * 1.75, q = fbm([u, v, .3], 1.1, 4, 7), g1 = Math.max(0, .5 + fbm([u + q * 1.6, v + q, 1.2], 1.5, 5, 3)), g2 = Math.max(0, .42 + fbm([u - q, v + q * 1.9, 4.1], 2.3, 5, 21)), sun = Math.exp(-(((x / w - .1) * 1.9) ** 2 + ((y / h - .02) * 1.5) ** 2) * 2.4), veil = Math.max(0, fbm([u * .8, v * 1.6, 9], 2.7, 5, 33));
-      const i = (y * w + x) * 4; im.data[i] = 5 + 16 * g1 * g1 + 46 * g2 ** 3 + 74 * sun * (.6 + g1 * .6) - 20 * veil; im.data[i + 1] = 13 + 58 * g1 * g1 + 14 * g2 ** 2 + 104 * sun * (.6 + g1 * .5) - 30 * veil; im.data[i + 2] = 30 + 84 * g1 * g1 + 56 * g2 ** 2 + 118 * sun * (.7 + g1 * .4) - 30 * veil; im.data[i + 3] = 255;
-    }
-    c.putImageData(im, 0, 0); deep = sheet(1400, 790); const d = deep.getContext('2d'), r = rng(77); d.imageSmoothingQuality = 'high'; d.drawImage(a, 0, 0, 1400, 790);
-    for (let i = 0; i < 1100; i++) { const b = r() ** 5, z = .4 + b * 1.5, x = r() * 1400, y = r() * 790; d.fillStyle = `rgba(${205 + r() * 50 | 0},${215 + r() * 35 | 0},255,${.18 + b * .8})`; d.beginPath(); d.arc(x, y, z, 0, 6.2832); d.fill(); if (b > .72) { const g = d.createRadialGradient(x, y, 0, x, y, z * 7); g.addColorStop(0, 'rgba(170,210,255,.35)'); g.addColorStop(1, 'rgba(170,210,255,0)'); d.fillStyle = g; d.fillRect(x - z * 7, y - z * 7, z * 14, z * 14); } }
-    return deep;
-  }
-  function stones() { // bare rocks of the belt, some turns of each, one per picture until all are there
-    const n = far.length; if (n >= 20 || !start()) return; const a = sheet(150, 150), c = a.getContext('2d'); c.drawImage(ore0(150, 'belt' + n * 7, .62, 0, 0, n * 1.31, false), 0, 0); far.push(a);
-  }
-  // the opening: a world with its asteroid belt, a ship cutting a rock, and freighters on the lanes to other worlds
-  const orb = (n, px) => { const a = sheet(px, px); if (start()) a.getContext('2d').drawImage(drawPlace(n, 'Planet', px), 0, 0, px, px); return a; };
-  function glowAt(c, x, y, r, rgb0, a) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb0},${a})`); g.addColorStop(1, `rgba(${rgb0},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-  function freighter(c, x, y, a, s, burn) { // a plain hauler of our own: a spine, two rows of containers, engines behind
-    c.save(); c.translate(x, y); c.rotate(a); if (Math.cos(a) < 0) c.scale(1, -1); c.globalCompositeOperation = 'lighter'; const g = c.createLinearGradient(-s * 3.4, 0, -s * .9, 0); g.addColorStop(0, 'rgba(70,190,255,0)'); g.addColorStop(1, `rgba(170,240,255,${.75 * burn})`); c.fillStyle = g; c.beginPath(); c.moveTo(-s * .95, -s * .2); c.lineTo(-s * 3.4, 0); c.lineTo(-s * .95, s * .2); c.fill(); c.globalCompositeOperation = 'source-over';
-    c.fillStyle = '#39467d'; c.fillRect(-s, -s * .26, s * .34, s * .52); c.fillStyle = '#8d9bd6'; c.fillRect(-s * .7, -s * .07, s * 1.35, s * .14);
-    ['#ffb83d', '#38d0f5', '#a884ff', '#ffb83d'].forEach((f, i) => { for (const q of [-1, 1]) { const X = -s * .6 + i * s * .29, Y = q < 0 ? -s * .33 : s * .09; c.fillStyle = f; c.fillRect(X, Y, s * .25, s * .24); c.fillStyle = q < 0 ? 'rgba(255,255,255,.28)' : 'rgba(5,8,30,.42)'; c.fillRect(X, Y, s * .25, s * .09); } });
-    c.fillStyle = '#c9d3ff'; c.beginPath(); c.moveTo(s * .6, -s * .24); c.lineTo(s * .98, -s * .1); c.lineTo(s * 1.08, s * .06); c.lineTo(s * .6, s * .22); c.fill(); c.fillStyle = '#7ff0ff'; c.fillRect(s * .78, -s * .08, s * .16, s * .06); c.restore();
-  }
-  function digger(c, x, y, s) { // a small mining ship: a round cabin with two arms around the laser
-    c.save(); c.translate(x, y); const hull = c.createLinearGradient(0, -s * .45, 0, s * .4); hull.addColorStop(0, '#aeb9ea'); hull.addColorStop(.45, '#5a689f'); hull.addColorStop(1, '#1d2550'); c.globalCompositeOperation = 'lighter'; glowAt(c, -s * 1.1, 0, s * .7, '90,200,255', .7); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#2a3365'; c.fillRect(-s * .75, -s * .62, s * .55, s * .16); c.fillRect(-s * .75, s * .4, s * .55, s * .16); c.fillStyle = '#ffb83d'; c.fillRect(-s * .75, -s * .62, s * .55, s * .05); c.fillStyle = hull; c.beginPath(); c.moveTo(-s, -s * .1); c.lineTo(-s * .3, -s * .42); c.lineTo(s * .5, -s * .3); c.lineTo(s * .5, s * .22); c.lineTo(-s * .4, s * .36); c.fill(); c.fillStyle = '#ffb83d'; c.fillRect(-s * .62, -s * .2, s * .5, s * .1); c.fillStyle = '#7f8cc4'; c.fillRect(s * .3, -s * .4, s * .62, s * .1); c.fillRect(s * .3, s * .2, s * .62, s * .1); c.fillStyle = '#ffb83d'; c.fillRect(s * .84, -s * .43, s * .16, s * .16); c.fillRect(s * .84, s * .17, s * .16, s * .16); c.fillStyle = '#7ff0ff'; c.beginPath(); c.ellipse(s * .34, -s * .06, s * .24, s * .16, 0, 0, 6.2832); c.fill(); c.restore();
-  }
-  function drawSky(el, t, still) {
-    const W = el.clientWidth, H = el.clientHeight; if (!W) return; const d = Math.min([2, 1.5, 1.1, .8][level], devicePixelRatio || 1), pw = Math.round(W * d), ph = Math.round(H * d); if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; }
-    const c = el.getContext('2d'), T = 6.2832, key = W + 'x' + H; let v = views.get(el);
-    if (!v || v.key !== key) {
-      const tall = W < 640, R = tall ? H * .3 : Math.min(H * .46, W * .24), P = { x: W * (tall ? .74 : .76), y: H * (tall ? .6 : .62), R }, r = rng(5), gpu = start();
-      const small = [['hurston', tall ? .16 : .14, tall ? .47 : .56, tall ? .085 : .12], ['pyro-iv', tall ? .3 : .37, tall ? .76 : .8, tall ? .06 : .08], ['microtech', tall ? .52 : .47, tall ? .27 : .2, tall ? .045 : .06]].map(([n, x, y, q]) => ({ n, x: W * x, y: H * y, R: H * q, im: gpu ? orb(n === 'pyro-iv' ? 'Vatra' : n, 200) : null }));
-      const belt = Array.from({ length: tall ? 90 : 170 }, () => ({ a: r() * T, q: 1.42 + (r() + r()) * .28, h: (r() - .5) * .07, s: (.03 + r() ** 3 * .13) * R, n: r() * 20 | 0, w: (r() - .5) * .5, v: .9 + r() * .2 }));
-      views.set(el, v = { key, P, small, belt, big: gpu ? orb('microtech', Math.min(900, Math.round(R * 2.1 * d))) : null, t0: t, dust: Array.from({ length: 50 }, () => ({ x: r(), y: r(), z: .3 + r(), s: .5 + r() * 1.4 })) });
-    }
-    c.setTransform(d, 0, 0, d, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.imageSmoothingQuality = 'medium';
-    const k0 = Math.max(W / 1400, H / 790) * 1.12, mx = W - 1400 * k0, my = H - 790 * k0; c.drawImage(space(), mx * (.5 + .5 * Math.sin(t * .02)), my * (.5 + .4 * Math.sin(t * .016 + 1)), 1400 * k0, 790 * k0); stones();
-    const { P, small, belt } = v, R = P.R, tilt = -.3, flat = .24, ring = (a, q) => { const x = Math.cos(a) * q * R, y = Math.sin(a) * q * R * flat; return [P.x + x * Math.cos(tilt) - y * Math.sin(tilt), P.y + x * Math.sin(tilt) + y * Math.cos(tilt)]; };
-    // lanes between the worlds, freighters on them
-    const dock = ring(2.62, 1.3), lanes = small.map((m, i) => ({ A: [m.x, m.y], B: dock, C: [(m.x + dock[0]) / 2, Math.min(m.y, dock[1]) - H * (.16 - i * .05)], i })), at = (l, u) => [0, 1].map(k => (1 - u) ** 2 * l.A[k] + 2 * u * (1 - u) * l.C[k] + u * u * l.B[k]);
-    c.lineCap = 'round'; for (const l of lanes) { c.strokeStyle = 'rgba(95,203,255,.2)'; c.lineWidth = 1.3; c.setLineDash([2, 8]); c.lineDashOffset = -t * 9; c.beginPath(); c.moveTo(...l.A); c.quadraticCurveTo(...l.C, ...l.B); c.stroke(); } c.setLineDash([]);
-    for (const m of small) { glowAt(c, m.x, m.y, m.R * 1.9, '110,170,255', .16); if (m.im) c.drawImage(m.im, m.x - m.R * 1.06, m.y - m.R * 1.06, m.R * 2.12, m.R * 2.12); }
-    const stone = b => { const a = b.a + t * .035 * b.v, [x, y0] = ring(a, b.q), y = y0 + b.h * R, im = far[b.n % (far.length || 1)], near = Math.sin(a); if (!im) return; const s = b.s * (1 + near * .35); c.save(); c.translate(x, y); c.rotate(b.a + t * b.w); c.globalAlpha = .62 + near * .38; c.drawImage(im, -s / 2, -s / 2, s, s); c.restore(); };
-    const side = b => Math.sin(b.a + t * .035 * b.v); belt.filter(b => side(b) < 0).forEach(stone); c.globalAlpha = 1;
-    glowAt(c, P.x, P.y, R * 1.55, '90,190,255', .3); if (v.big) c.drawImage(v.big, P.x - R * 1.06, P.y - R * 1.06, R * 2.12, R * 2.12);
-    belt.filter(b => side(b) >= 0).forEach(stone); c.globalAlpha = 1;
-    // the station where the lanes meet
-    c.save(); c.translate(...dock); c.rotate(t * .12); c.strokeStyle = '#9fb0f0'; c.lineWidth = 2.4; c.beginPath(); c.ellipse(0, 0, H * .034, H * .034, 0, 0, T); c.stroke(); c.lineWidth = 1.5; for (let i = 0; i < 4; i++) { c.rotate(T / 4); c.beginPath(); c.moveTo(0, 0); c.lineTo(H * .034, 0); c.stroke(); } c.fillStyle = '#e8edff'; c.beginPath(); c.arc(0, 0, H * .012, 0, T); c.fill(); c.restore(); const blink = .5 + .5 * Math.sin(t * 3); c.globalCompositeOperation = 'lighter'; glowAt(c, dock[0], dock[1], H * .08, '255,190,80', .3 + .3 * blink); c.globalCompositeOperation = 'source-over';
-    for (const l of lanes) for (const o of [0, .5]) { const u0 = (t * (.055 + l.i * .012) + o + l.i * .21) % 1, back = o > 0, u = back ? 1 - u0 : u0, e = u * u * (3 - 2 * u), [x, y] = at(l, e), [x2, y2] = at(l, e + (back ? -.01 : .01)), show = Math.min(1, u0 * 9, (1 - u0) * 9); c.globalAlpha = show; freighter(c, x, y, Math.atan2(y2 - y, x2 - x), Math.max(9, H * (.03 + l.i * -.003)), .7 + .3 * Math.sin(t * 20 + l.i)); c.globalAlpha = 1; }
-    // mining in front: the beam works on a rock until the ore inside shines
-    const cyc = (t - v.t0) % 9 / 9, heat = Math.min(1, cyc * 1.6) * (cyc > .86 ? (1 - cyc) / .14 : 1), [bx, by] = ring(1.02, 1.86), S = R * .62, sx = bx - S * 1.55, sy = by - S * .16 + Math.sin(t * 1.1) * 3; if (still) v.ore = null;
-    if (start() && (!v.ore || v.n++ % 3 === 0)) { v.n = v.n || 1; v.ore = v.ore || sheet(1, 1); const px = Math.max(60, Math.min(420, Math.round(S * d / 8) * 8)); if (v.ore.width !== px) v.ore.width = v.ore.height = px; const u = v.ore.getContext('2d'); u.clearRect(0, 0, px, px); u.drawImage(ore(px, 'quantainium', false, [{ k: 'quantainium', pct: 40 }], t * .16, 5, {}), 0, 0); }
-    c.globalCompositeOperation = 'lighter'; glowAt(c, bx, by, S * .9, '255,150,40', .12 + .5 * heat); c.globalCompositeOperation = 'source-over'; if (v.ore) c.drawImage(v.ore, bx - S / 2, by - S / 2, S, S);
-    const hx = bx - S * .3, hy = by - S * .02; c.globalCompositeOperation = 'lighter'; for (const [w, a] of [[9, .12], [4.5, .3], [1.6, .95]]) { c.strokeStyle = `rgba(${a > .9 ? '255,250,225' : '255,170,60'},${a * (.8 + .2 * Math.sin(t * 40))})`; c.lineWidth = w; c.beginPath(); c.moveTo(sx + S * .3, sy); c.lineTo(hx, hy); c.stroke(); } glowAt(c, hx, hy, S * (.2 + .1 * heat + .03 * Math.sin(t * 33)), '255,220,150', .9);
-    for (let i = 0; i < 16; i++) { const q = (t * 1.3 + i * .137) % 1, a = 2.2 + (hash('s' + i) % 100 / 100) * 2.1, l = S * q * .5; c.fillStyle = `rgba(255,200,110,${(1 - q) * .9})`; c.beginPath(); c.arc(hx + Math.cos(a) * l, hy + Math.sin(a) * l + q * q * 8, 1.5 * (1 - q) + .4, 0, T); c.fill(); } c.globalCompositeOperation = 'source-over'; digger(c, sx, sy, S * .34);
-    for (const p of v.dust) { c.fillStyle = `rgba(200,235,255,${.18 * p.z})`; c.beginPath(); c.arc(((p.x + t * .008 * p.z) % 1) * W, p.y * H, p.s, 0, T); c.fill(); }
-    const fade = c.createLinearGradient(0, H * .6, 0, H); fade.addColorStop(0, 'rgba(10,13,36,0)'); fade.addColorStop(1, 'rgba(10,13,36,.72)'); c.fillStyle = fade; c.fillRect(0, H * .6, W, H * .4); const top = c.createLinearGradient(0, 0, W * .7, 0); top.addColorStop(0, 'rgba(6,10,30,.5)'); top.addColorStop(1, 'rgba(6,10,30,0)'); c.fillStyle = top; c.fillRect(0, 0, W, H);
-    return !start() || far.length >= 20;
-  }
   function frame(now) {
     requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const gap = now - last; if (gap < (level > 1 ? 30 : PACE)) return; last = now; const dt = Math.min(.08, gap / 1000); let n = 0;
-    for (const el of document.querySelectorAll('canvas[data-rock],canvas[data-sky]')) { if (calm.matches && el.dataset.done) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; n++; if (el.dataset.rock) { el.dataset.done = 1; drawRock(el, now / 1000, dt); } else if (drawSky(el, now / 1000, calm.matches)) el.dataset.done = 1; }
+    for (const el of document.querySelectorAll('canvas[data-rock]')) { if (calm.matches && el.dataset.done) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; n++; el.dataset.done = 1; drawRock(el, now / 1000, dt); }
     // a slow device gets a smaller picture until it moves evenly
     if (n && gap < 400) { avg += (gap - avg) * .06; if (++since > 45) { if (avg > (level > 1 ? 30 : PACE) + 14 && level < 3) { level++; since = 0; avg = PACE; } } }
   }
