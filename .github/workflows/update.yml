@@ -1,7 +1,7 @@
 name: Update database and publish
 on:
   schedule:
-    - cron: "17 * * * *"   # prices every hour; rocks and gear when they are older than six hours
+    - cron: "7,22,37,52 * * * *"   # GitHub drops many of these, so it is asked four times an hour; a run does nothing while the prices are fresh
   workflow_dispatch:
   push:
     branches: [main]
@@ -21,12 +21,17 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - id: due
+        run: python3 -c "import json,datetime as d; t=d.datetime.fromisoformat(json.load(open('site/data/db.json'))['checked']); old=(d.datetime.now(d.timezone.utc)-t).total_seconds()>3000; print('go='+str(old or '${{ github.event_name }}'!='schedule').lower())" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
+        if: steps.due.outputs.go == 'true'
         with: { python-version: "3.12" }
       - name: Update the database
+        if: steps.due.outputs.go == 'true'
         run: python scripts/update.py --auto
         continue-on-error: true
       - name: Save the database
+        if: steps.due.outputs.go == 'true'
         run: |
           git config user.name "star-miner-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -41,7 +46,8 @@ jobs:
             sleep 5
           done
           exit 1
-      - id: pages  # skipped quietly until Pages is switched on in Settings
+      - id: pages
+        if: steps.due.outputs.go == 'true'  # skipped quietly until Pages is switched on in Settings
         uses: actions/configure-pages@v5
         continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
