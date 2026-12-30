@@ -1,10 +1,7 @@
 name: Update database and publish
 on:
   schedule:
-    - cron: "17 13 * * *"   # morning (07:17 Chicago winter time)
-    - cron: "17 18 * * *"   # midday (12:17 Chicago winter time)
-    - cron: "17 0 * * *"    # evening (18:17 Chicago winter time)
-    - cron: "47 3,9,15,21 * * *"   # only when a source was silent last time
+    - cron: "17 * * * *"   # prices every hour; rocks and gear when they are older than six hours
   workflow_dispatch:
   push:
     branches: [main]
@@ -27,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: Update the database
-        run: python scripts/update.py ${{ github.event.schedule == '47 3,9,15,21 * * *' && '--missed' || '' }}
+        run: python scripts/update.py --auto
         continue-on-error: true
       - name: Save the database
         run: |

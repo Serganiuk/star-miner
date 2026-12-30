@@ -437,12 +437,12 @@ function draw(keep) {
   const kept = new Map([...document.querySelectorAll('#view canvas')].map(c => [c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || '') + (c.dataset.sky || ''), c]));
   $('#view').innerHTML = S.tab === 'menu' ? vMenu() : S.tab === 'home' ? vHome() : !ready() || (TRADE.includes(S.tab) && !db.trade) ? `<p>${t(loadErr ? 'loaderr' : 'nodata')}</p>` : { rocks: vRocks, places: vPlaces, calc: vCalc, gear: vGear, live: vLive, refinery: vRefinery, history: vHistory, routes: vRoutes, market: vMarket, goods: vGoods, runs: vRuns }[S.tab]();
   document.querySelectorAll('#view canvas').forEach(c => { const o = kept.get(c.className + c.dataset.rock + c.dataset.gem + (c.dataset.parts || '') + (c.dataset.sky || '')); if (o) { Object.assign(o.dataset, { ...c.dataset }); c.replaceWith(o); } }); // moving pictures go on without a blink
-  if (keep) { scrollTo(0, y); if (id) { const e = document.getElementById(id) || document.querySelector(`[data-c="${id}"],[data-h="${id}"]`); if (e) e.focus(); } } else scrollTo(0, 0);
+  document.documentElement.style.setProperty('--hh', $('header').offsetHeight + 'px'); if (keep) { scrollTo(0, y); if (id) { const e = document.getElementById(id) || document.querySelector(`[data-c="${id}"],[data-h="${id}"]`); if (e && !e.matches('select')) e.focus(); } } else scrollTo(0, 0);
 }
 function push() { history.pushState({ ...S, all: {} }, ''); }
 function go(o) { Object.assign(S, o); push(); draw(); }
 function setC(path, v) { const p = path.split('.'); let o = C; while (p.length > 1) o = o[p.shift()]; o[p[0]] = v; if (/^(laser|mods|gad|ship)/.test(path)) { if (path === 'ship') { const f = (C.fits || {})[v]; if (f) { C.laser = f.laser; C.mods = [...f.mods]; C.gad = f.gad; } } else keepFit(); } store.set('calc', C); }
-async function load() { try { const r = await fetch('data/db.json', { cache: 'no-cache' }); if (!r.ok) throw 0; db = await r.json(); loadErr = false; } catch { loadErr = !db; } draw(true); }
+async function load() { try { const r = await fetch('data/db.json', { cache: 'no-cache' }); if (!r.ok) throw 0; db = await r.json(); loadErr = false; applyFixes(); } catch { loadErr = !db; } if (!document.activeElement?.matches?.('input')) draw(true); }
 async function poll() {
   clearTimeout(L.timer); if (!L.on) return; const before = JSON.stringify(L.data);
   try { const r = await fetch(local() ? '/live' : 'http://127.0.0.1:8787/live', { signal: AbortSignal.timeout(3000), cache: 'no-store' }); if (!r.ok) throw 0; L.data = await r.json(); L.seen = Date.now(); if (L.data.now) L.skew = L.data.now - Date.now() / 1000; }
@@ -453,7 +453,7 @@ async function poll() {
   if (local() && L.data && (L.mined !== L.data.mined || (S.tab === 'history' && Date.now() - (L.histAt || 0) > 30000))) { L.mined = L.data.mined; L.histAt = Date.now(); loadHistory(); }
   const typing = document.activeElement && document.activeElement.matches('input,select'), seen = o => o && JSON.stringify([o.connected, o.note, o.location, o.place, o.vehicle, o.gear]);
   if (['live', 'routes'].includes(S.tab) && !typing && seen(L.data) !== seen(JSON.parse(before || 'null'))) draw(true);
-  if (local() && L.data && L.runs !== L.data.runs) { L.runs = L.data.runs; loadRuns(); }
+  if (local() && L.data && L.runs !== L.data.runs) { L.runs = L.data.runs; loadRuns(); } if (local() && L.data && L.fixes !== (L.data.fixes || 0)) { L.fixes = L.data.fixes || 0; loadFixes(); }
   L.timer = setTimeout(poll, 250);
 }
 const ACT = { ...HACT, tab: v => go({ tab: v, ore: null, loc: null, good: null }), ore: v => go({ tab: 'rocks', ore: v }), loc: v => { const l = db.mining.locations.find(x => x.id === v); go({ tab: 'places', loc: v, pq: '', sys: l ? l.s : S.sys }); }, back: () => history.state && history.state.root ? go({ tab: S.mode === 'trade' ? 'routes' : 'live', ore: null, loc: null, good: null }) : history.back(),
@@ -485,5 +485,5 @@ if (local()) L.on = true;
 try { if (sessionStorage.getItem('seen')) { S.mode = store.get('mode', 'mine'); S.tab = S.mode === 'trade' ? 'routes' : 'live'; } sessionStorage.setItem('seen', '1'); } catch {}
 if (!/~/.test(C.gk || '')) { C.gk = ''; C.gd = {}; } // before version 34 a rock was kept under a number
 if (C.gd) for (const k of Object.keys(C.gd)) if (!/~/.test(k)) delete C.gd[k];
-history.replaceState({ ...S, root: true }, ''); draw(); load().then(poll); setInterval(load, 30 * 60e3);
+history.replaceState({ ...S, root: true }, ''); draw(); load().then(poll); setInterval(load, 10 * 60e3);
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

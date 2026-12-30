@@ -500,7 +500,7 @@ def build_gear(get):
             "gadgets": sorted((v for (k, _), v in mods.items() if k == "gadget"), key=lambda x: x["n"]), "version": version}
 
 
-def main(get=fetch, out=OUT):
+def main(get=fetch, out=OUT, auto=False):
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
         with open(out, encoding="utf-8") as f:
@@ -515,6 +515,8 @@ def main(get=fetch, out=OUT):
             kept[url] = ask(url)
         return json.loads(json.dumps(kept[url]))
     for key, fn in (("prices", build_prices), ("mining", lambda g: build_mining(g, db.get("mining"))), ("gear", build_gear), ("trade", build_trade)):
+        if auto and key in ("mining", "gear") and not old_enough(db["sources"].get(key), now):
+            continue
         try:
             data = fn(get)
             if key == "prices":
@@ -552,12 +554,10 @@ def main(get=fetch, out=OUT):
     return 0 if ok else 1
 
 
-def missed(out=OUT):
-    with open(out, encoding="utf-8") as f:
-        return [k for k, v in json.load(f)["sources"].items() if not v["ok"]]
+def old_enough(source, now, hours=6):
+    """Rocks and gear change with game patches, not by the hour: they are asked for again after six hours, a failed one at the next run."""
+    return not source or not source.get("ok") or not source.get("at") or datetime.fromisoformat(now) - datetime.fromisoformat(source["at"]) > timedelta(hours=hours)
 
 
 if __name__ == "__main__":
-    if "--missed" in sys.argv and not missed():  # the extra runs only catch up on a source that was silent
-        sys.exit(print("nothing was missed"))
-    sys.exit(main())
+    sys.exit(main(auto="--auto" in sys.argv))

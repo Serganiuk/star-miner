@@ -123,6 +123,12 @@ Z=ledger.Fuse();assert Z.hold({"iron":1},0.1) is None;a=Z.hold({"quantainium":3}
 Z.tick(1500);assert Z.state;Z.tick(1700);assert Z.state is None
 R=ledger.Trips(t+"/trips.json");g0=dict(op="start",id="a",good="Gold",ship="C2",scu=10,cost=100,plan=50,to="Y",**{"from":"X"})
 assert R.do(g0,100) and not R.do(g0,101) and not R.do({**g0,"id":"b"},102) and R.do(dict(op="sold",id="a",got=170),700) and not R.do(dict(op="sold",id="a",got=1),701)
+F=ledger.Fixes(t+"/fix.json");assert F.do(dict(key="Gold~12~buy",p=99.5,q=40),500) and F.do(dict(key="Tin~3~sell",p=7,q=None),600)
+F=ledger.Fixes(t+"/fix.json");assert F.all=={"Gold~12~buy":dict(p=99.5,q=40,at=500),"Tin~3~sell":dict(p=7.0,q=None,at=600)} and F.do(dict(key="Gold~12~buy",p=None)) and len(F.all)==1
+for bad in (dict(key="x"),dict(key="Gold~a~buy",p=1),dict(key="Gold~1~buy",p=-1),dict(key="Gold~1~steal",p=1),{}):
+    try: F.do(bad);raise SystemExit("took "+str(bad))
+    except (ValueError,KeyError,TypeError): pass
+assert update.old_enough({"ok":True,"at":"2026-01-01T00:00:00+00:00"},"2026-01-01T07:00:00+00:00") and not update.old_enough({"ok":True,"at":"2026-01-01T00:00:00+00:00"},"2026-01-01T05:00:00+00:00") and update.old_enough({"ok":False,"at":"2026-01-01T00:00:00+00:00"},"2026-01-01T01:00:00+00:00")
 R=ledger.Trips(t+"/trips.json");assert R.runs[0]["got"]==170 and R.runs[0]["end"]==700 and R.do({**g0,"id":"b"},800) and R.do(dict(op="drop",id="b")) and len(R.runs)==1
 for bad in ({},{"op":"x","id":"1"},{**g0,"id":"c","cost":"abc"},[]):
     try: R.do(bad);assert 0,bad

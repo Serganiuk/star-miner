@@ -164,6 +164,7 @@ def telemetry(cfg):
 
 book = ledger.Ledger(os.path.join(os.path.dirname(CFG), "StarMinerHistory.json"))
 trips = ledger.Trips(os.path.join(os.path.dirname(CFG), "StarMinerTrips.json"))
+fixes = ledger.Fixes(os.path.join(os.path.dirname(CFG), "StarMinerPrices.json"))
 fuse = ledger.Fuse()
 
 
@@ -272,12 +273,17 @@ class Web(BaseHTTPRequestHandler):
         same = urlsplit(self.headers.get("Origin") or "").netloc == self.headers.get("Host")
         path = urlsplit(self.path).path
         self.close_connection = True
-        if not self.allowed_host() or not self.may_enter() or not same or path not in ("/mined", "/undo", "/fuse", "/run"):
+        if not self.allowed_host() or not self.may_enter() or not same or path not in ("/mined", "/undo", "/fuse", "/run", "/fix"):
             return self.reply(403)
         if path == "/fuse":
             fuse.state = live["volatile"] = None
             return self.reply(200, b"{}")
         try:
+            if path == "/fix":
+                size = int(self.headers.get("Content-Length") or 0)
+                ok = fixes.do(json.loads(self.rfile.read(size)) if 0 < size < 2000 else {})
+                live["fixes"] = fixes.rev
+                return self.reply(200, json.dumps({"ok": ok}).encode())
             if path == "/run":
                 size = int(self.headers.get("Content-Length") or 0)
                 got = json.loads(self.rfile.read(size)) if 0 < size < 5000 else {}
@@ -331,6 +337,10 @@ class Web(BaseHTTPRequestHandler):
         if path == "/history.json":
             with book.lock:
                 body = json.dumps({"sessions": book.data["sessions"], "gap": ledger.GAP}).encode()
+            return self.reply(200, body)
+        if path == "/fixes.json":
+            with fixes.lock:
+                body = json.dumps(fixes.all, ensure_ascii=False).encode()
             return self.reply(200, body)
         if path == "/runs.json":
             with trips.lock:

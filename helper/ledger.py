@@ -117,6 +117,43 @@ class Trips:
             return True
 
 
+class Fixes:
+    """Prices the player saw at a terminal and typed in. key: 'good~terminal~buy' or 'good~terminal~sell'."""
+
+    def __init__(self, path):
+        self.path, self.lock, self.rev, self.all = path, threading.Lock(), 0, {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                self.all = {str(k): {"p": float(v["p"]), "q": v.get("q"), "at": int(v["at"])} for k, v in json.load(f).items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+
+    def do(self, m, now=None):
+        """m: {'key': ..., 'p': price or None to take it back, 'q': SCU or None}. Raises ValueError, KeyError or TypeError on nonsense."""
+        key = str(m["key"])
+        name, spot, side = key.rsplit("~", 2)
+        if not name or len(key) > 120 or not spot.isdigit() or side not in ("buy", "sell"):
+            raise ValueError(key)
+        new = None
+        if m.get("p") is not None:
+            p, q = float(m["p"]), m.get("q")
+            q = None if q is None else int(float(q))
+            if not 0 < p < 1e9 or (q is not None and not 0 <= q < 1e7):
+                raise ValueError(key)
+            new = {"p": p, "q": q, "at": int(now or time.time())}
+        with self.lock:
+            fixes = {k: v for k, v in self.all.items() if k != key}
+            if new:
+                fixes[key] = new
+            fixes = dict(sorted(fixes.items(), key=lambda x: x[1]["at"])[-1000:])
+            with open(self.path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(fixes, f, ensure_ascii=False)
+            os.replace(self.path + ".tmp", self.path)
+            self.all = fixes
+            self.rev += 1
+            return True
+
+
 class Fuse:
     """The countdown of volatile ore. Starts when Quantainium is written down as mined, with the shortest time players report."""
     ORES, CAUTIOUS = ("quantainium",), 15 * 60
