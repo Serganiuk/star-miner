@@ -245,7 +245,7 @@ function vGear() {
   return chips(['lasers', 'modules', 'gadgets', 'ships'].map(x => [x, t(x)]), g, 'gear') + body;
 }
 const local = () => location.port === '8787' || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-const repo = () => { const m = location.hostname.match(/^([\w-]+)\.github\.io$/); return m ? `https://github.com/${m[1]}/${location.pathname.split('/')[1]}` : null; };
+const repo = () => local() ? null : 'https://github.com/Serganiuk/star-miner'; // where the Windows program is downloaded, whatever address the page is opened from
 const flatName = x => (x || '').toLowerCase().replace(/ system$/, '').replace(/[^a-z0-9]/g, '').replace(/^pyro(vi|iv|v|iii|ii|i)(?=l\d)/, (_, n) => 'pyr' + { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6 }[n]);
 function liveLoc(d) {
   const L0 = db.mining.locations.filter(l => flatName(l.n) !== flatName(l.s)), here = [d.place, ...[...(d.location || [])].reverse()].filter(Boolean);
