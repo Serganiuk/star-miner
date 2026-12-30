@@ -454,7 +454,7 @@ async function poll() {
   if (local() && L.data && (L.mined !== L.data.mined || (S.tab === 'history' && Date.now() - (L.histAt || 0) > 30000))) { L.mined = L.data.mined; L.histAt = Date.now(); loadHistory(); }
   const typing = document.activeElement && document.activeElement.matches('input,select'), seen = o => o && JSON.stringify([o.connected, o.note, o.location, o.place, o.vehicle, o.gear]);
   if (['live', 'routes'].includes(S.tab) && !typing && seen(L.data) !== seen(JSON.parse(before || 'null'))) draw(true);
-  if (local() && L.data && L.runs !== L.data.runs) { L.runs = L.data.runs; loadRuns(); } if (local() && L.data && L.fixes !== (L.data.fixes || 0)) { L.fixes = L.data.fixes || 0; loadFixes(); }
+  if (local() && L.data && L.runs !== L.data.runs) { L.runs = L.data.runs; loadRuns(); } if (local() && L.data && L.cover !== L.data.cover) { L.cover = L.data.cover; if (S.tab === 'home') draw(true); } if (local() && L.data && L.fixes !== (L.data.fixes || 0)) { L.fixes = L.data.fixes || 0; loadFixes(); }
   L.timer = setTimeout(poll, 250);
 }
 const ACT = { ...HACT, tab: v => go({ tab: v, ore: null, loc: null, good: null }), ore: v => go({ tab: 'rocks', ore: v }), loc: v => { const l = db.mining.locations.find(x => x.id === v); go({ tab: 'places', loc: v, pq: '', sys: l ? l.s : S.sys }); }, back: () => history.state && history.state.root ? go({ tab: S.mode === 'trade' ? 'routes' : 'live', ore: null, loc: null, good: null }) : history.back(),

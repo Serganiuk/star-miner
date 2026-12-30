@@ -164,6 +164,7 @@ def telemetry(cfg):
 
 book = ledger.Ledger(os.path.join(os.path.dirname(CFG), "StarMinerHistory.json"))
 trips = ledger.Trips(os.path.join(os.path.dirname(CFG), "StarMinerTrips.json"))
+COVER = os.path.join(os.path.dirname(CFG), "StarMinerCover.jpg")  # the player's own picture for the opening, only on this PC
 fixes = ledger.Fixes(os.path.join(os.path.dirname(CFG), "StarMinerPrices.json"))
 fuse = ledger.Fuse()
 
@@ -187,6 +188,13 @@ def save(cfg):
 
 
 front = {"asked": 0, "done": 0}  # another start asks for the window; the window answers
+
+
+def cover():
+    return int(os.path.getmtime(COVER) * 1000) if os.path.exists(COVER) else 0
+
+
+live["cover"] = cover()
 
 
 class Web(BaseHTTPRequestHandler):
@@ -273,12 +281,27 @@ class Web(BaseHTTPRequestHandler):
         same = urlsplit(self.headers.get("Origin") or "").netloc == self.headers.get("Host")
         path = urlsplit(self.path).path
         self.close_connection = True
-        if not self.allowed_host() or not self.may_enter() or not same or path not in ("/mined", "/undo", "/fuse", "/run", "/fix"):
+        if not self.allowed_host() or not self.may_enter() or not same or path not in ("/mined", "/undo", "/fuse", "/run", "/fix", "/cover"):
             return self.reply(403)
         if path == "/fuse":
             fuse.state = live["volatile"] = None
             return self.reply(200, b"{}")
         try:
+            if path == "/cover":  # a JPEG made by the page; an empty body brings the usual picture back
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= size <= 6_000_000:
+                    return self.reply(400)
+                body = self.rfile.read(size)
+                if body and not (body[:3] == b"\xff\xd8\xff" and body[-2:] == b"\xff\xd9"):
+                    return self.reply(400)
+                if body:
+                    with open(COVER + ".tmp", "wb") as f:
+                        f.write(body)
+                    os.replace(COVER + ".tmp", COVER)
+                elif os.path.exists(COVER):
+                    os.remove(COVER)
+                live["cover"] = cover()
+                return self.reply(200, b'{"ok": true}')
             if path == "/fix":
                 size = int(self.headers.get("Content-Length") or 0)
                 ok = fixes.do(json.loads(self.rfile.read(size)) if 0 < size < 2000 else {})
@@ -338,6 +361,12 @@ class Web(BaseHTTPRequestHandler):
             with book.lock:
                 body = json.dumps({"sessions": book.data["sessions"], "gap": ledger.GAP}).encode()
             return self.reply(200, body)
+        if path == "/cover.jpg":
+            try:
+                with open(COVER, "rb") as f:
+                    return self.reply(200, f.read(), "image/jpeg")
+            except OSError:
+                return self.reply(404)
         if path == "/fixes.json":
             with fixes.lock:
                 body = json.dumps(fixes.all, ensure_ascii=False).encode()
