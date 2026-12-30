@@ -59,7 +59,7 @@
     const out = [], cap = RK[o.risk] ?? 2;
     for (const [name, good] of Object.entries(T.goods)) for (const b of good.buy) {
       const A = T.terms[b[0]]; if (!A || !o.from(A)) continue;
-      const all = buyers(T, o, good, A).map(s => { const p = path(T, A, T.terms[s[0]]); return p && { id: s[0], price: s[1], risk: risk(A, T.terms[s[0]], p.via, { ...good, x: 0 }) }; }).filter(Boolean).sort((x, y) => y.price - x.price);
+      const all = buyers(T, o, good, A).map(s => { const p = path(T, A, T.terms[s[0]]); return p && { id: s[0], price: s[1], want: s[3], risk: risk(A, T.terms[s[0]], p.via, { ...good, x: 0 }) }; }).filter(Boolean).sort((x, y) => y.price - x.price);
       const calm = all.find(x => RK[x.risk.level] <= cap), best = calm && (calm.price > b[1] || !(all[0].price > b[1])) ? calm : all[0] || null;
       out.push({ key: name + '~' + b[0], name, id: b[0], price: b[1], stock: b[3] || 0, at: b[2], x: !!good.x, me: !!b.me, best, gain: best ? best.price - b[1] : null });
     }
