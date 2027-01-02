@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SC Помічник для Windows</title>
+<meta name="description" content="SC Helper for Windows: mining and trade for Star Citizen with live telemetry. Free."><meta name="theme-color" content="#161a1d"><link rel="icon" href="icon-192.png">
+<meta property="og:title" content="SC Помічник / SC Helper"><meta property="og:description" content="Майнінг і торгівля у Star Citizen з телеметрією. Безкоштовно."><meta property="og:image" content="https://sc-help.vercel.app/icon-512.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#161a1d;color:#eef3f4;font:17px/1.55 -apple-system,"Segoe UI",Inter,Roboto,sans-serif}main{max-width:760px;margin:auto;padding:22px 18px 60px}
+header{display:flex;align-items:center;gap:14px}header img{width:56px;height:56px;border-radius:14px}header b{font-size:22px;flex:1}a{color:#33e0cb}h1{font-size:clamp(28px,6vw,40px);line-height:1.15;margin:26px 0 8px}h2{font-size:22px;margin:34px 0 8px}
+.go{display:block;text-align:center;background:linear-gradient(#6ff3e2,#22cdb8);color:#06231f;font-weight:700;font-size:20px;border-radius:18px;padding:17px;text-decoration:none;margin:20px 0 6px}.two{display:block;text-align:center;background:#39434a;color:#eef3f4;border-radius:18px;padding:14px;text-decoration:none;font-weight:650;margin-top:10px}
+.dim{color:#a9b6bd;font-size:15px}ol{padding:0;list-style:none;counter-reset:n}li{counter-increment:n;background:#282f34;border-radius:18px;padding:13px 16px 13px 60px;margin:9px 0;position:relative}li:before{content:counter(n);position:absolute;left:15px;top:13px;width:31px;height:31px;border-radius:50%;background:#22564f;display:grid;place-items:center;font-weight:700}
+.shot{width:100%;height:auto;border-radius:16px;margin-top:22px;display:block}.note{background:#3a3020;border-radius:18px;padding:13px 16px}button{background:#39434a;color:inherit;border:0;border-radius:12px;min-height:44px;padding:0 16px;font:inherit;font-weight:650}[data-l=en],.en [data-l=uk]{display:none}.en [data-l=en]{display:revert}kbd{background:#161a1d;border-radius:7px;padding:2px 8px;font:inherit;font-size:15px}
+</style></head><body><main>
+<header><img src="icon-192.png" alt=""><b><span data-l="uk">SC Помічник</span><span data-l="en">SC Helper</span></b><button id="l">EN</button></header>
+<div data-l="uk">
+<h1>Програма для Windows</h1><p>Бере телеметрію прямо з гри: бачить, де ти, куди летиш і на чому. Одразу показує, що купити й продати на станції попереду, які там камені та чи зламаєш їх. Безкоштовно.</p>
+<a class="go" href="/get">Завантажити для Windows</a><p class="dim">ZIP, приблизно 32 МБ.</p><a class="two" href="/">Відкрити в браузері без встановлення</a>
+<img class="shot" src="img/window.webp" width="974" height="328" alt="Вікно програми">
+<h2>Як встановити</h2><ol><li>Завантаж файл і розпакуй його: права кнопка миші → <kbd>Extract All</kbd>.</li><li>У розпакованій папці запусти <kbd>SC Helper.cmd</kbd>.</li><li>Якщо Windows спитає про доступ до мережі, дозволь його для приватної мережі. Це потрібно для iPad і телефона.</li></ol>
+<h2>Як під'єднати телеметрію</h2><ol><li>У грі відкрий Options → <kbd>Comms, FOIP, VR &amp; Head Tracking</kbd>.</li><li>Постав <kbd>Game Telemetry</kbd> = Yes, а <kbd>Local Services Access</kbd> = Local Only.</li><li>Скопіюй там passphrase і встав у вікно програми. Це роблять один раз. Нікому її не показуй.</li><li>Натисни «Відкрити в браузері». Для iPad чи телефона наведи камеру на QR-код у вікні програми, пристрій має бути в тому ж Wi-Fi.</li></ol>
+<p class="note">У програми немає платного підпису видавця, тому Windows може показати попередження. Захист заради неї не вимикай: якщо Windows не дає запустити, користуйся версією в браузері, вона працює без телеметрії.</p>
+<h2>Що робить програма</h2><p>Лише читає дані, які гра сама віддає через офіційну телеметрію. Не натискає кнопок, не змінює файлів гри й не дивиться на екран. Оновлюється кнопкою всередині.</p>
+</div>
+<div data-l="en">
+<h1>The Windows program</h1><p>It takes telemetry straight from the game: where you are, where you are flying and in what ship. At once you see what to buy and sell at the station ahead, which rocks are there and whether you can break them. Free.</p>
+<a class="go" href="/get">Download for Windows</a><p class="dim">ZIP, about 32 MB.</p><a class="two" href="/">Open in the browser, nothing to install</a>
+<img class="shot" src="img/window.webp" width="974" height="328" alt="The program window">
+<h2>How to install</h2><ol><li>Download the file and unpack it: right click → <kbd>Extract All</kbd>.</li><li>In the unpacked folder start <kbd>SC Helper.cmd</kbd>.</li><li>If Windows asks about network access, allow it for private networks. The iPad and the phone need it.</li></ol>
+<h2>How to connect telemetry</h2><ol><li>In the game open Options → <kbd>Comms, FOIP, VR &amp; Head Tracking</kbd>.</li><li>Set <kbd>Game Telemetry</kbd> = Yes and <kbd>Local Services Access</kbd> = Local Only.</li><li>Copy the passphrase there and paste it into the program window. This is done once. Show it to nobody.</li><li>Press “Open in browser”. For an iPad or a phone point its camera at the QR code in the program window; the device must be on the same Wi-Fi.</li></ol>
+<p class="note">The program has no paid publisher signature, so Windows may show a warning. Do not switch your protection off for it: if Windows will not start it, use the browser version, which works without telemetry.</p>
+<h2>What the program does</h2><p>It only reads what the game itself gives through its official telemetry. It presses no buttons, changes no game files and does not look at your screen. It updates with a button inside.</p>
+</div>
+<p class="dim">This is an unofficial Star Citizen fan site, not affiliated with the Cloud Imperium group of companies. All content on this site not authored by its host or users are property of their respective owners. <a href="https://robertsspaceindustries.com">robertsspaceindustries.com</a></p>
+</main><script>
+const b=document.getElementById('l'),set=e=>{document.body.className=e?'en':'';document.documentElement.lang=e?'en':'uk';b.textContent=e?'УКР':'EN'};let en=!/^(uk|ru)/.test(navigator.language||'');try{const v=JSON.parse(localStorage.getItem('lang'));if(v)en=v==='en'}catch{}set(en);b.onclick=()=>{en=!en;try{localStorage.setItem('lang',JSON.stringify(en?'en':'uk'))}catch{}set(en)}
+</script></body></html>

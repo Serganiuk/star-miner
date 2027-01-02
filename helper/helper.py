@@ -27,9 +27,10 @@ OPTIONS = (
     ("Майнінг: розділи", (("rocks", "Камені"), ("places", "Місця"), ("calc", "Розрахунок"), ("gear", "Техніка"), ("refinery", "Refinery: де переробити"), ("history", "Історія: скільки намайнив"))),
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
+WEB = "https://sc-help.vercel.app"  # the public page: only it may ask this PC for telemetry from a browser
 live = {"helper": 1, "build": BUILD, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
         "mined": 0, "runs": 0, "volatile": None, "fits": {},
-        "place": None, "show": {k: True for k in KEYS}, "lang": None}
+        "place": None, "fly": None, "uec": None, "show": {k: True for k in KEYS}, "lang": None}
 
 
 def has(msg, name):
@@ -60,7 +61,7 @@ def texts(msg):
 
 
 def read_frame(m):
-    out = {"mode": None, "mining": False, "location": [], "vehicle": None, "gear": []}
+    out = {"mode": None, "mining": False, "location": [], "vehicle": None, "gear": [], "fly": None, "uec": None}
     actor = child(m, "ActorFrame")
     st = child(actor, "ActorState") if actor is not None else None
     if st is not None:
@@ -69,6 +70,8 @@ def read_frame(m):
             v = f.enum_type.values_by_number.get(st.operator_mode)
             out["mode"] = v.name.replace("ACTOR_OPERATOR_MODE_", "") if v else None
             out["mining"] = bool(v and v.name == MINING)
+        if has(st, "uec_balance") and st.uec_balance > 0:
+            out["uec"] = st.uec_balance
         if has(st, "location"):
             out["location"] = [x.display_name for x in st.location.hierarchy if x.display_name]
     veh = child(m, "VehicleFrame")
@@ -78,6 +81,7 @@ def read_frame(m):
         q = child(vs, "VehicleQuantumTravel")
         if q is not None and has(q, "destination") and q.state in (3, 4) and q.destination.display_name:  # aligning, travelling
             out["going"] = (q.state, q.destination.display_name)
+            out["fly"] = {"s": q.state, "to": q.destination.display_name, "eta": round(q.eta_seconds) if has(q, "eta_seconds") else None}
     guns = child(m, "WeaponsFrame")
     if guns is not None:
         out["gear"] = texts(guns)[:40]
@@ -131,7 +135,7 @@ def telemetry(cfg):
     place = Place(os.path.join(os.path.dirname(CFG), "StarMinerPlace.json"))
     while True:
         if not cfg.get("pass") or not live["show"]["telemetry"]:
-            live.update(connected=False, mining=False, location=[], vehicle=None, gear=[], note="NO_PASS" if not cfg.get("pass") else "OFF")
+            live.update(connected=False, mining=False, location=[], vehicle=None, gear=[], fly=None, uec=None, note="NO_PASS" if not cfg.get("pass") else "OFF")
             time.sleep(1)
             continue
         try:
@@ -147,10 +151,10 @@ def telemetry(cfg):
                         continue
                     last = time.time()
                     live.update(place.now(read_frame(Resp.FromString(raw))), connected=True, note="ok", at=int(last))
-            live.update(connected=False, mining=False, note="ENDED")  # the game closed the stream
+            live.update(connected=False, mining=False, fly=None, note="ENDED")  # the game closed the stream
         except grpc.RpcError as e:
             code = e.code().name
-            live.update(connected=False, mining=False, note=code)
+            live.update(connected=False, mining=False, fly=None, note=code)
             if code in ("UNAUTHENTICATED", "RESOURCE_EXHAUSTED"):
                 live["bad_pass"] = True
                 cfg["pass"] = ""  # never repeat a wrong passphrase: the window asks for a new one
@@ -159,7 +163,7 @@ def telemetry(cfg):
                 time.sleep(3)
                 continue
         except Exception as e:
-            live.update(connected=False, mining=False, note=type(e).__name__)
+            live.update(connected=False, mining=False, fly=None, note=type(e).__name__)
         time.sleep(5)
 
 
@@ -237,7 +241,7 @@ class Web(BaseHTTPRequestHandler):
         self.send_response(code)
         origin = self.headers.get("Origin")
         u = urlsplit(self.site_url)
-        if origin and origin == f"{u.scheme}://{u.netloc}":
+        if origin and origin in (f"{u.scheme}://{u.netloc}", WEB):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Vary", "Origin")

@@ -56,12 +56,23 @@ msg("TelemetryStreamRequest");msg("TelemetryStreamResponse",("weapons","WeaponsF
 s=f.service.add(name="GameTelemetryService");s.method.add(name="TelemetryStream",input_type=".sc.game.telemetry.v1.TelemetryStreamRequest",output_type=".sc.game.telemetry.v1.TelemetryStreamResponse",server_streaming=True)
 t=tempfile.mkdtemp();open(t+"/telemetry.binpb","wb").write(D.FileDescriptorSet(file=[f]).SerializeToString());helper.HERE=t
 _,Resp=helper.load_stream();m=Resp()
-assert helper.read_frame(m)=={"mode":None,"mining":False,"location":[],"vehicle":None,"gear":[]}
+assert helper.read_frame(m)=={"mode":None,"mining":False,"location":[],"vehicle":None,"gear":[],"fly":None,"uec":None}
 m.actor.state.operator_mode=7;m.actor.state.location.hierarchy.add(display_name="Stanton");m.actor.state.location.hierarchy.add(display_name="Daymar");m.vehicle.vehicle.name="MISC Prospector";m.weapons.guns.add(name="Helix I Mining Laser")
 r=helper.read_frame(Resp.FromString(m.SerializeToString()));assert r["mining"] and r["location"][-1]=="Daymar" and r["vehicle"]=="MISC Prospector" and r["gear"]==["Helix I Mining Laser"],r
 pl=helper.Place(t+"/place.json");fr=lambda loc,go=None:{"location":loc,"vehicle":"x",**({"going":go} if go else {})}
 assert pl.now(fr(["Nyx System"]))["place"] is None and pl.now(fr(["Nyx System"],(3,"Keeger Belt")))["place"] is None and pl.now(fr([],(4,"Keeger Belt")))["place"]=="Keeger Belt"
 assert pl.now(fr(["Nyx System"]))["place"]=="Keeger Belt" and helper.Place(t+"/place.json").now(fr(["Nyx System"]))["place"]=="Keeger Belt" and pl.now(fr(["Nyx System","Levski"]))["place"] is None
+from types import SimpleNamespace as NS  # the flight: where to and how long is left, only while the drive aligns or travels
+class Q:
+    DESCRIPTOR=NS(fields_by_name={"destination":NS(has_presence=True),"eta_seconds":NS(has_presence=True)});destination=NS(display_name="Everus Harbor");eta_seconds=61.4
+    def __init__(s,state,eta=True): s.state,s.e=state,eta
+    def HasField(s,n): return n=="destination" or s.e
+ch=helper.child
+def flight(q):
+    V=NS(name="Drake Ironclad");helper.child=lambda m,n:{"VehicleFrame":V,"VehicleState":V,"VehicleQuantumTravel":q}.get(n)
+    try: return helper.read_frame(None)
+    finally: helper.child=ch
+assert flight(Q(4))["fly"]=={"s":4,"to":"Everus Harbor","eta":61} and flight(Q(3,False))["fly"]=={"s":3,"to":"Everus Harbor","eta":None} and flight(Q(5))["fly"] is None
 print("updater + helper OK")
 
 import threading,urllib.request,urllib.error
@@ -163,4 +174,7 @@ def snap(o):
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(f"http://127.0.0.1:{port}/fuse",data=b"",headers={"Origin":o}),timeout=5) as r: return r.status
     except urllib.error.HTTPError as e: return e.code
 assert snap("https://evil.example")==403 and snap(f"http://127.0.0.1:{port}")==200 and helper.live["volatile"] is None
+def cors(o):
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(f"http://127.0.0.1:{port}/live",headers={"Origin":o}),timeout=5) as r: return r.headers.get("Access-Control-Allow-Origin")
+assert cors("https://sc-help.vercel.app")=="https://sc-help.vercel.app" and cors("https://evil.example") is None and cors("https://evil-sc-help.vercel.app") is None
 print("update OK")

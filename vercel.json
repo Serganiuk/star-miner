@@ -23,5 +23,18 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/download",
+      "destination": "/download.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/get",
+      "destination": "https://github.com/Serganiuk/star-miner/releases/download/helper/SC-Helper.zip",
+      "permanent": false
+    }
   ]
 }

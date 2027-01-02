@@ -150,8 +150,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view helper >/dev/null 2>&1 || gh release create helper --title "SC Helper (Windows)" --notes "x"
-          gh release edit helper --title "SC Helper (Windows)" --notes "Download StarMiner.zip, unpack it (right click, Extract All) and start 'SC Helper.cmd'. Later versions install with the update button inside the program."
-          gh release upload helper dist/StarMiner.zip dist/app.zip --clobber
+          gh release edit helper --title "SC Helper (Windows)" --notes "Download SC-Helper.zip, unpack it (right click, Extract All) and start 'SC Helper.cmd'. Later versions install with the update button inside the program."
+          cp dist/StarMiner.zip dist/SC-Helper.zip  # the name people get from sc-help.vercel.app/get
+          gh release upload helper dist/SC-Helper.zip dist/StarMiner.zip dist/app.zip --clobber
           gh release upload helper dist/app.json --clobber
           gh release delete-asset helper StarMinerHelper.exe --yes 2>/dev/null || true
           gh release delete-asset helper version.json --yes 2>/dev/null || true
