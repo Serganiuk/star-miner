@@ -28,7 +28,7 @@ OPTIONS = (
 )
 KEYS = [k for _, items in OPTIONS for k, _ in items]
 WEB = "https://sc-help.vercel.app"  # the public page: only it may ask this PC for telemetry from a browser
-live = {"helper": 1, "build": BUILD, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "gear": [], "note": "starting", "at": 0,
+live = {"helper": 1, "build": BUILD, "connected": False, "mining": False, "mode": None, "location": [], "vehicle": None, "vclass": None, "gear": [], "note": "starting", "at": 0,
         "mined": 0, "runs": 0, "volatile": None, "fits": {},
         "place": None, "fly": None, "uec": None, "show": {k: True for k in KEYS}, "lang": None}
 
@@ -61,7 +61,7 @@ def texts(msg):
 
 
 def read_frame(m):
-    out = {"mode": None, "mining": False, "location": [], "vehicle": None, "gear": [], "fly": None, "uec": None}
+    out = {"mode": None, "mining": False, "location": [], "vehicle": None, "vclass": None, "gear": [], "fly": None, "uec": None}
     actor = child(m, "ActorFrame")
     st = child(actor, "ActorState") if actor is not None else None
     if st is not None:
@@ -77,7 +77,8 @@ def read_frame(m):
     veh = child(m, "VehicleFrame")
     vs = child(veh, "VehicleState") if veh is not None else None
     if vs is not None:
-        out["vehicle"] = vs.name or None
+        out["vclass"] = getattr(vs, "class_name", "") or None  # the shown name can be translated or special, this one never is
+        out["vehicle"] = vs.name or out["vclass"]
         q = child(vs, "VehicleQuantumTravel")
         if q is not None and has(q, "destination") and q.state in (3, 4) and q.destination.display_name:  # aligning, travelling
             out["going"] = (q.state, q.destination.display_name)
@@ -135,7 +136,7 @@ def telemetry(cfg):
     place = Place(os.path.join(os.path.dirname(CFG), "StarMinerPlace.json"))
     while True:
         if not cfg.get("pass") or not live["show"]["telemetry"]:
-            live.update(connected=False, mining=False, location=[], vehicle=None, gear=[], fly=None, uec=None, note="NO_PASS" if not cfg.get("pass") else "OFF")
+            live.update(connected=False, mining=False, location=[], vehicle=None, vclass=None, gear=[], fly=None, uec=None, note="NO_PASS" if not cfg.get("pass") else "OFF")
             time.sleep(1)
             continue
         try:

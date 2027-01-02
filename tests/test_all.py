@@ -56,7 +56,7 @@ msg("TelemetryStreamRequest");msg("TelemetryStreamResponse",("weapons","WeaponsF
 s=f.service.add(name="GameTelemetryService");s.method.add(name="TelemetryStream",input_type=".sc.game.telemetry.v1.TelemetryStreamRequest",output_type=".sc.game.telemetry.v1.TelemetryStreamResponse",server_streaming=True)
 t=tempfile.mkdtemp();open(t+"/telemetry.binpb","wb").write(D.FileDescriptorSet(file=[f]).SerializeToString());helper.HERE=t
 _,Resp=helper.load_stream();m=Resp()
-assert helper.read_frame(m)=={"mode":None,"mining":False,"location":[],"vehicle":None,"gear":[],"fly":None,"uec":None}
+assert helper.read_frame(m)=={"mode":None,"mining":False,"location":[],"vehicle":None,"vclass":None,"gear":[],"fly":None,"uec":None}
 m.actor.state.operator_mode=7;m.actor.state.location.hierarchy.add(display_name="Stanton");m.actor.state.location.hierarchy.add(display_name="Daymar");m.vehicle.vehicle.name="MISC Prospector";m.weapons.guns.add(name="Helix I Mining Laser")
 r=helper.read_frame(Resp.FromString(m.SerializeToString()));assert r["mining"] and r["location"][-1]=="Daymar" and r["vehicle"]=="MISC Prospector" and r["gear"]==["Helix I Mining Laser"],r
 pl=helper.Place(t+"/place.json");fr=lambda loc,go=None:{"location":loc,"vehicle":"x",**({"going":go} if go else {})}

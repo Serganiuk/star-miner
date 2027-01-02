@@ -38,7 +38,14 @@ function shopsHere(d) {
   for (const n of [...loc].reverse()) { if (sys && n === flatName(sys)) continue; const hit = inSys.filter(([, x]) => [x.m, x.p, x.on].some(y => y && flatName(y) === n)); if (hit.length) return { ids: new Set(hit.map(x => x[0])), name: hit[0][1].m && flatName(hit[0][1].m) === n ? hit[0][1].m : hit[0][1].p, sys: hit[0][1].s, wide: true }; }
   return sys ? { ids: new Set(inSys.map(x => x[0])), name: sys, sys, wide: true } : null;
 }
-function cargoShip(d) { const v = flatName((d && d.vehicle) || ''); return v ? D().ships.filter(s => v.includes(flatName(s.n)) || (flatName(s.n).length > 5 && flatName(s.n).includes(v))).sort((a, b) => b.n.length - a.n.length)[0] : null; }
+const SOFT = new Set(['mk', 'i', 'ii', 'iii', 'iv', 'v', 'hercules', 'starlifter', 'expedition', 'explorer', 'mercury', 'hornet', 'pisces']), ROMAN = /^(i|ii|iii|iv|v)$/; // the game may leave these words out or put them elsewhere
+const words = x => (x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+function shipLike(text) { // a ship of the list for the words that the game says, in any order
+  const g = words(text); if (!g.length) return null; const mk = g.find((w, i) => ROMAN.test(w) && g[i - 1] === 'mk'); let best = null, top = 0;
+  for (const s of D().ships) { const w = words(s.n), hard = w.filter(x => !SOFT.has(x)), own = w.find((x, i) => ROMAN.test(x) && w[i - 1] === 'mk'); if (!hard.length || !hard.every(x => g.includes(x)) || (mk && own && mk !== own)) continue; const score = hard.length * 10 + w.filter(x => SOFT.has(x)).reduce((a, x) => a + (g.includes(x) ? 1 : -1), 0); if (score > top) { top = score; best = s; } }
+  return best;
+}
+function cargoShip(d) { if (!d) return null; const one = x => { const v = flatName(x); return shipLike(x) || (v ? D().ships.filter(s => v.includes(flatName(s.n))).sort((a, b) => b.n.length - a.n.length)[0] : null); }; return one(d.vehicle) || one(d.vclass) || null; }
 function syncHaul() { const s = cargoShip(L.data); if (s && H.onShip !== s.n) { H.onShip = H.ship = s.n; saveH(); } }
 const placesOf = () => { const by = {}; for (const [id, x] of Object.entries(D().terms)) { const k = x.s + '|' + x.l; (by[x.s] = by[x.s] || new Map()).set(k, x); } return SYS.filter(s => by[s]).map(s => [s, [...by[s].values()].sort((a, b) => a.p.localeCompare(b.p) || a.l.localeCompare(b.l))]); };
 const spot = v => v[0] === 's' ? x => x.s === v.slice(2) : v[0] === 'p' ? x => x.s + '|' + x.l === v.slice(2) : () => true;
